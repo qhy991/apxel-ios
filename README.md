@@ -3,7 +3,10 @@
 </p>
 <h1 align="center">Apxel</h1>
 <p align="center"><strong>Ask your iPhone about a photo and a recording in the same question.</strong></p>
-<p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="#build-and-install-on-iphone">Build for iPhone</a> · <a href="#pick-a-model">10 models</a> · <a href="LICENSE">Apache-2.0</a></p>
+<p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/install-iphone.md">Install on iPhone</a> · <a href="#pick-a-model">10 models</a> · <a href="LICENSE">Apache-2.0</a></p>
+
+Apxel is an iPhone personal assistant built on **[ApxInf](https://github.com/infinigence/ApxInf)**. The iOS build uses [ApxInf Metal](https://github.com/qhy991/apxinf-metal) for on-device inference. It includes the causal depthwise convolution and half-split RoPE shaders shared with **[MetalInfer](https://github.com/qhy991/metalinfer)**. No separate MetalInfer checkout is needed.
+
 <p align="center">
   <img src="docs/catalog-en.png" width="238" alt="Apxel · LFM3-Omni-2B">
   &nbsp;&nbsp;
@@ -13,6 +16,20 @@
 </p>
 
 Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once and use it offline. Alongside multimodal questions, you can chat, synthesize speech, transcribe recordings and classify text. The screenshots above show the simulator UI.
+
+## Connect 163 Mail
+
+Open **Assistant → 163 Inbox** and enter your personal @163.com address and a client authorization code. The phone connects directly to NetEase over TLS to read up to 20 recent message headers and flags. Search sender or subject, or ask “Summarize today’s unread emails.” The list summary uses titles only. Open a message to analyze a text excerpt on device. Sending still requires confirmation in Apple Mail. [Setup, privacy and disconnect instructions](docs/install-iphone.md#connect-163-mail)
+
+## Try an email draft
+
+Ask “Email demo@example.org saying I would like some fish.” Review the recipient, subject and message. Use your own sending account to confirm in Apple Mail.
+
+## Ask the assistant about spending
+
+With Photos access, Apxel checks new payment screenshots locally when the app becomes active or iOS grants background refresh time. Monthly charts include confirmed CNY expenses only. Allow notifications to open last month’s report from a reminder scheduled for 9 AM local time on the first of each month.
+
+Ask “How much did I spend on coffee this month?” or “Where did I spend the most over the last three months?” In Agent mode a local model selects a read-only tool. The ledger calculates amounts in cents. Coffee matches merchant names, so a café purchase may include food. Reports flag unusually large payments and possible recurring charges. These are patterns in the recorded payments, not proof of a subscription.
 
 ## Try Omni
 
@@ -45,6 +62,8 @@ xcrun simctl launch booted org.example.apxel
 ~~~
 
 ## Build and install on iPhone
+
+Start with the [step-by-step installation guide](docs/install-iphone.md) for pairing, signing, setup, Mail and troubleshooting. Run the commands below from the root of the public checkout.
 
 The deployment target is iOS 17.4. The build was exercised with Xcode 27.2, Rust 1.100 and CMake 4.5. Install Git, CMake, Rust via rustup, the iOS SDK and the Xcode Metal Toolchain. Sign in to Xcode, connect a paired iPhone with Developer Mode enabled and use your own Apple team ID and a unique bundle ID. Signing must support the increased memory limit entitlement in Apxel.entitlements.
 

@@ -1,0 +1,558 @@
+import ApxelKit
+import PhotosUI
+import SwiftUI
+
+struct AssistantView: View {
+    let session: AssistantSession
+    let scheduler: AssistantScheduler
+    let models: [ApxelModel]
+    let preferred: String?
+    @Binding var working: Bool
+    let deploy: (String?) -> Void
+
+    @State private var input = ""
+    @State private var request = ""
+    @State private var history = false
+    @State private var inbox = InboxStore()
+    @State private var photo: PhotosPickerItem?
+    @State private var media = AssistantMedia()
+    @State private var recorder = Recorder()
+    @State private var message = ""
+    @State private var mediaJob: Task<Void, Never>?
+    @State private var reply = ""
+    @State private var meeting: AssistantReceipt?
+    @State private var conversationJob: Task<Void, Never>?
+    @State private var mailJob: Task<Void, Never>?
+    @State private var routeInfo = ""
+    @State private var planningMillis = 0
+    @State private var planningTurns = 0
+    @State private var inviting = false
+    @AppStorage("assistant.agentEnabled") private var agentEnabled = true
+    @FocusState private var typing: Bool
+    @Environment(\.scenePhase) private var phase
+
+    private var busy: Bool { session.running || working || scheduler.work != nil }
+    private var home: Bool { session.output == .home && session.problem == nil }
+    private var installed: [ModelEntry] {
+        models.filter { $0.isPlaced && $0.hasEngine }.map(\.entry)
+    }
+    private var speechModel: ApxelModel? {
+        guard let entry = scheduler.selected(for: .transcription) else { return nil }
+        return models.first { $0.entry == entry }
+    }
+    private var planner: ModelEntry? { scheduler.selected(for: .planning) }
+    private func configure() {
+        guard let store = models.first?.store else { return }
+        scheduler.configure(installed: installed, preferred: preferred, store: store)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Color.clear.frame(height: 0).id("top")
+                        if home {
+                            welcome
+                        } else {
+                            if !request.isEmpty {
+                                Text(request).lineLimit(5).textSelection(.enabled)
+                                    .padding(.horizontal, 16).padding(.vertical, 11)
+                                    .background(Color.apxel.opacity(0.1), in: RoundedRectangle(cornerRadius: 18))
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                            if !routeInfo.isEmpty {
+                                Label(routeInfo, systemImage: "sparkles").font(.footnote).foregroundStyle(Color.apxel)
+                            }
+                            result
+                            if let error = session.problem { problem(error) }
+                        }
+                    }.padding(.horizontal, 18).padding(.bottom, 22)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: session.output) { proxy.scrollTo("top", anchor: .top) }
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .safeAreaInset(edge: .bottom) { composer }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 7) {
+                        Image("ApxelMark").resizable().scaledToFit().frame(width: 27, height: 27)
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                        Text(verbatim: "Apxel").font(.system(.headline, design: .rounded)).fixedSize()
+                    }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { history = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                    if !home || !input.isEmpty || !message.isEmpty {
+                        Button { clear() } label: { Label("New task", systemImage: "square.and.pencil") }
+                            .disabled(busy)
+                    }
+                }
+            }
+            .sheet(isPresented: $history) {
+                NavigationStack {
+                    List {
+                        if session.receipts.isEmpty {
+                            Text("Events and reminders saved in this session appear here.")
+                        } else {
+                            ForEach(session.receipts) { ReceiptRow(receipt: $0) }
+                            Button("Clear activity", role: .destructive) {
+                                session.clearHistory()
+                                history = false
+                                clear()
+                            }.disabled(busy)
+                            Text("Clearing activity keeps events and reminders in their apps.").font(.footnote)
+                        }
+                    }.navigationTitle("Activity")
+                    .toolbar { Button("Done") { history = false } }
+                }.presentationDetents([.medium, .large])
+            }
+        }
+        .onChange(of: installed, initial: true) { configure() }
+        .onChange(of: preferred) { configure() }
+        .onChange(of: photo) { readPhoto() }
+        .onChange(of: phase, initial: true) {
+            if phase == .active { inbox.activate() }
+            if phase == .background { inbox.cancel(); cancel(); scheduler.release() }
+        }
+        .onDisappear { cancel(); scheduler.release() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            scheduler.release()
+        }
+    }
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Date.now.formatted(.dateTime.month().day().weekday(.wide)))
+                    .foregroundStyle(Color.apxel).font(.subheadline.weight(.semibold))
+                Text("How can I help?").font(.system(.largeTitle, design: .rounded, weight: .bold))
+            }.padding(.top, 4)
+            VStack(spacing: 0) {
+                shortcut("Today’s agenda", "See my events for today", "calendar", .apxel) {
+                    send(word("Show my agenda today"))
+                }
+                Divider().padding(.leading, 73)
+                shortcut("Find free time", "One hour tomorrow afternoon", "clock", .teal) {
+                    send(word("Find an hour of free time tomorrow afternoon"))
+                }
+                Divider().padding(.leading, 73)
+                shortcut("Meeting prep", "Check the 30 minutes before each event tomorrow", "clock.badge.checkmark", .indigo) {
+                    send(word("Reserve 30 minutes before each meeting tomorrow for prep"))
+                }
+            }.background(Color(uiColor: .secondarySystemGroupedBackground),
+                         in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            HStack(alignment: .top, spacing: 10) {
+                tile("Event", "calendar.badge.plus", .apxel) { prepare(.event) }
+                tile("Reminder", "checklist", .orange) { prepare(.reminder) }
+                tile("Email", "envelope", .blue) { send(word("Email")) }
+            }
+            InboxCard(store: inbox) { send(word("163 Inbox")) }
+            ExpenseCard()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach([word("Analyze my spending this month"), word("How much did I spend on coffee this month?"),
+                             word("List possible recurring charges"), word("Where did I spend the most over the last three months?"),
+                             word("Compare weekend and weekday spending"), word("Show unusual expenses")], id: \.self) { question in
+                        Button(question) { send(question, useAgent: agentEnabled) }
+                            .font(.footnote.weight(.medium)).buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    }
+                }
+            }.padding(.top, -6)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Try asking").foregroundStyle(.secondary).font(.subheadline.weight(.medium))
+                Button {
+                    input = word("Schedule a project review tomorrow at 3pm for 30 minutes")
+                    typing = true
+                } label: {
+                    HStack {
+                        Text("Schedule a project review tomorrow at 3pm for 30 minutes").multilineTextAlignment(.leading)
+                        Spacer()
+                        Image(systemName: "arrow.up.left")
+                    }.font(.subheadline).padding(14)
+                        .background(Color.apxel.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+        }.disabled(busy)
+    }
+
+    private func shortcut(_ title: LocalizedStringKey, _ subtitle: LocalizedStringKey, _ icon: String,
+                          _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.title2).foregroundStyle(color)
+                    .frame(width: 44, height: 44).background(color.opacity(0.11), in: Circle())
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline).foregroundStyle(.primary)
+                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }.multilineTextAlignment(.leading)
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary).font(.footnote.bold())
+            }.padding(16).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private func tile(_ title: LocalizedStringKey, _ icon: String, _ color: Color,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 10) {
+                Image(systemName: icon).font(.title2).foregroundStyle(color)
+                Text(title).font(.subheadline.weight(.medium)).minimumScaleFactor(0.8)
+            }.frame(maxWidth: .infinity).padding(.vertical, 18)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        }.buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var result: some View {
+        switch session.output {
+        case .expenses(let query):
+            ExpenseAnswer(query: query, scheduler: scheduler)
+        case .home: EmptyView()
+        case .proposed(let action):
+            AssistantProposalView(session: session, action: action) {
+                approve(action)
+            }
+        case .preparations(let day, let minutes, let rows):
+            MeetingPreparationView(session: session, day: day, minutes: minutes, list: rows)
+        case .review:
+            if let draft = session.draft {
+                if let options = session.booking, options.minutes == draft.minutes {
+                    BookingChoicesView(session: session, options: options)
+                }
+                AssistantSchedule(session: session, draft: draft)
+            }
+            if session.preparationRequest != nil { backToPreparation }
+        case .agenda(let window, let items):
+            Panel("Agenda") {
+                Text(window.start.formatted(date: .complete, time: .omitted)).foregroundStyle(.secondary)
+                if Calendar.current.dateInterval(of: .day, for: window.start) != window {
+                    Text(range(window)).font(.footnote)
+                }
+                if items.isEmpty { Text("No events in this time range.") }
+                ForEach(items) { item in
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title).font(.headline)
+                        Text(item.allDay ? word("All day") : range(item.interval))
+                            .foregroundStyle(Color.apxel).monospacedDigit()
+                        if !item.busy { Text("Free").font(.caption) }
+                    }
+                }
+                Button("New event") { prepare(.event, on: window.start) }.buttonStyle(.bordered)
+            }
+        case .openings(let window, let options, let minutes):
+            Panel("Available times") {
+                Text(window.start.formatted(date: .complete, time: .omitted))
+                Text(range(window)).font(.footnote).foregroundStyle(.secondary)
+                if let booking = session.booking {
+                    BookingChoicesView(session: session, options: booking)
+                } else {
+                    if options.isEmpty { Text("No matching time in this window.") }
+                    else { Text("Tap a time to prepare a \(minutes) min event.").font(.footnote).foregroundStyle(.secondary) }
+                    ForEach(options, id: \.start) { option in
+                        Button {
+                            var d = ScheduleDraft(kind: .event, title: "", start: option.start, minutes: minutes)
+                            d.requiresFreeTime = true
+                            session.review(d)
+                        } label: {
+                            HStack {
+                                Text(range(option)).monospacedDigit()
+                                Spacer()
+                                Image(systemName: "plus.circle")
+                            }.padding(12).background(Color.apxel.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                        }
+                    }
+                }
+            }
+        case .saved, .alarm:
+            if let receipt = session.receipts.first {
+                Panel {
+                    if case .alarm(let offset) = session.output {
+                        ReceiptRow(receipt: receipt)
+                        Button("Add alert \(offset) min before") { Task { await session.confirmAlarm(offset) } }
+                            .buttonStyle(.borderedProminent).disabled(busy)
+                    } else {
+                        Label(receipt.reminder ? word("Reminder saved") : word("Added to Calendar"),
+                              systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        ReceiptRow(receipt: receipt)
+                        if session.preparationRequest != nil { backToPreparation }
+                        else if !receipt.reminder {
+                            Button(session.savedInvitation ? word("Review invitation") : word("Draft a reply")) {
+                                send(word("Email") + " · " + receipt.title + " · " +
+                                     receipt.date.formatted(date: .complete, time: .shortened), meeting: receipt)
+                            }.buttonStyle(.bordered)
+                        }
+                        Button("New task") { clear() }
+                    }
+                }
+            }
+        case .inbox:
+            InboxView(store: inbox, scheduler: scheduler, request: InboxRequest(request))
+                .id(request)
+        case .mail(let draft):
+            AssistantMail(draft: draft, scheduler: scheduler, meeting: meeting, inviting: inviting, writing: $working, job: $mailJob)
+                .id(request)
+        case .clarify:
+            Panel("Please check the details") {
+                if session.planFailed {
+                    Text("The model couldn’t produce a valid plan. No calendar was read or changed.")
+                    Button("Edit request") { input = request; typing = true }
+                } else {
+                    Text("Use one date and time, or fill in a draft below. No changes were made.")
+                }
+                Button("New event") { prepare(.event) }
+                Button("New reminder") { prepare(.reminder) }
+            }
+        case .conversation:
+            Panel("On-device chat") {
+                if let entry = scheduler.selected(for: .conversation) {
+                    Text(entry.displayName).font(.footnote).foregroundStyle(.secondary)
+                    Text("Chat replies don’t perform actions.").font(.caption).foregroundStyle(.secondary)
+                    Text(scheduler.current?.streamingText ?? reply).textSelection(.enabled)
+                } else {
+                    Text("Install a chat model for open questions. Calendar and reminders work without one.")
+                    Button("Deploy") { deploy(nil) }
+                }
+            }
+        }
+    }
+
+    private var backToPreparation: some View {
+        Button("Check remaining meetings") {
+            Task { await session.refreshPreparations() }
+        }.buttonStyle(.bordered).disabled(busy)
+    }
+
+    private func range(_ interval: DateInterval) -> String {
+        let endStyle: Date.FormatStyle.DateStyle = Calendar.current.isDate(interval.start, inSameDayAs: interval.end)
+            ? .omitted : .abbreviated
+        return interval.start.formatted(date: .omitted, time: .shortened) + " – " +
+            interval.end.formatted(date: endStyle, time: .shortened)
+    }
+
+    @ViewBuilder private func problem(_ error: Error) -> some View {
+        let issue = error as? ScheduleError
+        if case .conflicts = issue {
+            EmptyView()
+        } else {
+            Panel {
+                switch issue {
+                case .calendarAccess, .reminderAccess:
+                    Text(issue == .calendarAccess ? word("Allow calendar access in Settings. Checking availability needs full access.") :
+                            word("Allow Reminders access in Settings."))
+                    Button("Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+                case .noDestination: Text("Set up a writable default calendar or reminder list first.")
+                case .invalidDraft: Text("Check the time and title. No changes were made.")
+                case .staleEvent: Text("This event changed. Check it in Calendar.")
+                default: Text(error.localizedDescription)
+                }
+                if session.draft == nil { Button("New task") { clear() } }
+            }
+        }
+    }
+
+    private var composer: some View {
+        VStack(spacing: 8) {
+            if scheduler.work == .planning {
+                ProgressView("Planning on device…")
+            } else if busy && !recorder.recording {
+                ProgressView()
+            } else if let planner {
+                HStack {
+                    Picker("Request mode", selection: $agentEnabled) {
+                        Text("Agent").tag(true)
+                        Text("Quick mode").tag(false)
+                    }.pickerStyle(.segmented).frame(maxWidth: 190)
+                    Spacer()
+                    if agentEnabled {
+                        Text(planner.displayName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            } else if !recorder.recording {
+                Button("Quick mode · Install an Agent model") { deploy(ModelManifest.miniCPM5_2B.id) }
+                    .font(.footnote)
+            }
+            if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            HStack(alignment: .bottom, spacing: 9) {
+                PhotosPicker(selection: $photo, matching: .images) {
+                    Label("Read screenshot", systemImage: "photo").labelStyle(.iconOnly).frame(width: 32, height: 40)
+                }.disabled(busy)
+                TextField("Ask or add a task", text: $input, axis: .vertical)
+                    .lineLimit(1...5).focused($typing).padding(.vertical, 10).disabled(busy)
+                if recorder.recording {
+                    Button { recorder.stop() } label: { Label("Stop", systemImage: "stop.circle.fill") }
+                        .foregroundStyle(.red).labelStyle(.iconOnly).font(.title)
+                } else if working {
+                    Button { cancel() } label: { Label("Stop", systemImage: "stop.circle") }.labelStyle(.iconOnly).font(.title)
+                } else {
+                    Menu {
+                        if speechModel != nil { Button("Record voice") { record() } }
+                        else { Button("Install Whisper for voice input") { deploy(ModelManifest.whisperLargeV3Turbo.id) } }
+                        Button("New event") { prepare(.event) }
+                        Button("New reminder") { prepare(.reminder) }
+                    } label: {
+                        Label("Voice and actions", systemImage: "plus.circle").labelStyle(.iconOnly).frame(width: 28, height: 40)
+                    }
+                    Button { send(input, useAgent: agentEnabled) } label: {
+                        Label("Send", systemImage: "arrow.up.circle.fill").font(.largeTitle).labelStyle(.iconOnly)
+                            .frame(height: 40)
+                    }.disabled(busy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }.font(.title3).padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26))
+                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.primary.opacity(0.08)))
+        }.padding(.horizontal, 16).padding(.vertical, 10)
+            .background(Color(uiColor: .systemGroupedBackground))
+    }
+
+    private func clear() {
+        guard !busy else { return }
+        // The planner already cleared its history. Reuse its weights for the next task.
+        if scheduler.current?.messages.isEmpty != true || !agentEnabled { scheduler.release() }
+        session.reset()
+        meeting = nil
+        routeInfo = ""
+        input = ""
+        request = ""
+        reply = ""
+        message = ""
+        typing = false
+    }
+
+    private func prepare(_ kind: ScheduleDraft.Kind, on day: Date? = nil) {
+        clear()
+        let calendar = Calendar.current
+        let next = calendar.nextDate(after: Date(), matching: DateComponents(minute: 0), matchingPolicy: .nextTime)!
+        let start = day.flatMap { calendar.isDateInToday($0) ? nil : calendar.date(bySettingHour: 9, minute: 0, second: 0, of: $0) }
+        session.review(ScheduleDraft(kind: kind, title: "", start: start ?? next))
+    }
+
+    private var resolve: AssistantSession.Resolver {
+        { prompt in
+            planningTurns += 1
+            defer { planningMillis += Int((scheduler.lastSeconds ?? 0) * 1000) }
+            return try await scheduler.generate(prompt, for: .planning)
+        }
+    }
+
+    private func approve(_ action: AssistantAction) {
+        guard !busy else { return }
+        working = true
+        conversationJob = Task {
+            defer { working = false; conversationJob = nil }
+            await session.acceptProposal(action, resolve: resolve)
+            if !Task.isCancelled { updateRoute() }
+        }
+    }
+
+    private func updateRoute() {
+        if case .expenses(let query) = session.output {
+            if query.modelSelected, let model = scheduler.lastModel {
+                routeInfo = query.tool.label + " · " + model + " · " + word("\(planningMillis) ms")
+            } else if planningTurns > 0 { routeInfo = word("Quick mode") }
+            return
+        }
+        if planningTurns > 0, session.tool != nil || session.planFailed, let model = scheduler.lastModel {
+            let elapsed = planningMillis
+            let action: String = switch session.tool {
+            case .agenda: word("Show events")
+            case .free: word("Find free time")
+            case .block: word("Find free time")
+            case .prep: word("Meeting prep")
+            case .event: word("New event")
+            case .reminder: word("New reminder")
+            case .mail: word("Email draft")
+            case .chat: word("On-device chat")
+            case nil: word("Please check the details")
+            }
+            let steps = planningTurns > 1 ? word("\(planningTurns) model calls") + " · " : ""
+            routeInfo = steps + action + " · " + model + " · " + word("\(elapsed) ms")
+        }
+    }
+
+    private func send(_ value: String, useAgent: Bool = false, meeting: AssistantReceipt? = nil) {
+        guard !busy else { return }
+        input = ""
+        message = ""
+        reply = ""
+        typing = false
+        request = value
+        inviting = meeting != nil && session.savedInvitation
+        self.meeting = meeting
+        planningMillis = 0
+        planningTurns = 0
+        routeInfo = ""
+        let plan = useAgent && planner != nil
+        working = true
+        conversationJob = Task {
+            defer { working = false; conversationJob = nil }
+            await session.submit(value, autoRead: plan && AssistantCalendar.canRead, resolve: plan ? resolve : nil)
+            guard !Task.isCancelled else { return }
+            updateRoute()
+            if plan, session.tool == nil, session.output == .review {
+                routeInfo = word("Local draft review")
+            }
+            if case .expenses = session.output { return }
+            guard case .conversation = session.output else {
+                if session.tool == nil { scheduler.release() }
+                return
+            }
+            guard scheduler.selected(for: .conversation) != nil else { return }
+            do {
+                reply = try await scheduler.generate(value, for: .conversation)
+            } catch is CancellationError {
+                return
+            } catch {
+                message = describe(Failure(error))
+            }
+        }
+    }
+
+    private func cancel() {
+        recorder.cancel()
+        mediaJob?.cancel()
+        mailJob?.cancel()
+        conversationJob?.cancel()
+        scheduler.cancel()
+    }
+
+    private func readPhoto() {
+        guard let photo, !busy else { return }
+        self.photo = nil
+        startMedia {
+            guard let data = try await photo.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
+            return try await media.readImage(data)
+        }
+    }
+
+    private func record() {
+        guard !busy, let model = speechModel else { return }
+        scheduler.release()
+        startMedia {
+            guard let file = await recorder.record(seconds: 30, detectSpeech: true) else {
+                throw EngineError.refused(recorder.failure.map(describe) ?? word("Recording stopped."))
+            }
+            defer { try? FileManager.default.removeItem(at: file) }
+            return try await media.readAudio(file, engine: scheduler.engine, store: model.store, entry: model.entry)
+        }
+    }
+
+    private func startMedia(_ operation: @escaping @MainActor () async throws -> String) {
+        working = true
+        message = ""
+        mediaJob = Task {
+            defer { working = false; mediaJob = nil }
+            do {
+                let text = try await operation()
+                try Task.checkCancellation()
+                input += (input.isEmpty ? "" : "\n") + text
+                message = word("Check the text before sending.")
+                typing = true
+            } catch {
+                if !Task.isCancelled { message = Failure(error).message }
+            }
+        }
+    }
+}

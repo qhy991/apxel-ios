@@ -51,6 +51,74 @@
           }
         }
       }
+    },
+    "NSCalendarsFullAccessUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel reads your calendar to show your schedule, find free time and check conflicts before saving events you confirm."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel 读取日历以查看日程、查找空档、检查冲突，并保存你确认的日程。"
+          }
+        }
+      }
+    },
+    "NSCalendarsWriteOnlyAccessUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel adds events you confirm to your calendar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel 将你确认的日程添加到日历。"
+          }
+        }
+      }
+    },
+    "NSRemindersFullAccessUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel saves reminders you confirm to your default list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel 将你确认的提醒事项保存到默认列表。"
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel checks new screenshots for successful payments and automatically logs expenses on this device. Full access lets it find future screenshots. Images are not uploaded."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel 会在本机识别新截图中的付款凭证并自动记账。允许完全访问后才能自动发现后续截图。图片不会上传。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

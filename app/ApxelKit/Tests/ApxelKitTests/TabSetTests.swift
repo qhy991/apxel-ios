@@ -4,7 +4,7 @@ import Testing
 
 @Suite("The tab bar follows what is placed")
 struct TabSetTests {
-    @Test("Deploy and About are always there; the rest follow the model they work with")
+    @Test("Assistant, Deploy and About are always there; the rest follow the model they work with")
     func tabsFollowWhatIsPlaced() {
         // Every placement combination, so a page that was there for the wrong
         // model shows: two kinds each placed or not, three kinds in all.
@@ -13,6 +13,7 @@ struct TabSetTests {
                 for transcriptionPlaced in [false, true] {
                     let set = TabSet(chatPlaced: chatPlaced, speechPlaced: speechPlaced,
                                      transcriptionPlaced: transcriptionPlaced)
+                    #expect(set.holds("Assistant"))
                     #expect(set.holds("Deploy"))
                     #expect(set.holds("About"))
                     #expect(set.holds("Chat") == chatPlaced)

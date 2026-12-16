@@ -1,12 +1,34 @@
 import ApxelKit
 import SwiftUI
 import UIKit
+import UserNotifications
 
 @main
 struct ApxelApp: App {
+    init() {
+        UNUserNotificationCenter.current().delegate = MonthlyReports.shared
+    }
+
+    #if DEBUG
+    @State private var showingCheck = true
+    #endif
+
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if showingCheck, let index = CommandLine.arguments.firstIndex(of: "--assistant-check"),
+               CommandLine.arguments.indices.contains(index + 1),
+               LaunchName.isValid(CommandLine.arguments[index + 1]) {
+                AssistantCheck(name: CommandLine.arguments[index + 1]) { showingCheck = false }
+            } else {
+                RootView().tint(.apxel)
+            }
+            #else
             RootView().tint(.apxel)
+            #endif
+        }
+        .backgroundTask(.appRefresh(ExpenseTracker.refreshID)) {
+            await ExpenseTracker.shared.refresh(background: true)
         }
     }
 }
@@ -35,6 +57,7 @@ struct ApxelApp: App {
 /// name either kind, because an import copies files and opens nothing.
 struct RootView: View {
     enum Screen: String, CaseIterable {
+        case assistant = "Assistant"
         case deploy = "Deploy"
         case chat = "Chat"
         case capability = "Capability"
@@ -81,7 +104,13 @@ struct RootView: View {
     /// Which of the manifest's models the Deploy page shows, by id.
     @State private var deploying: String
     @State private var aboutPresented = false
-    @State private var screen: Screen = .deploy
+    @State private var screen: Screen = .assistant
+    @Environment(\.scenePhase) private var appPhase
+    @State private var reports = MonthlyReports.shared
+    @State private var assistant = AssistantSession(store: AssistantCalendar())
+    @State private var assistantScheduler = AssistantScheduler(engine: makeEngine())
+    @State private var assistantWorking = false
+    @State private var audioPage: Screen = .speak
 
     init() {
         let arguments = CommandLine.arguments
@@ -176,12 +205,26 @@ struct RootView: View {
 
     // Keep all tools reachable without iOS moving the sixth tab into More.
     private var aboutInToolbar: Bool {
+        [Screen.assistant, .deploy, .chat, .capability, .speak, .transcribe].filter(isBuilt).count >= 5
+    }
+
+    private var combinedAudio: Bool {
         isBuilt(.capability) && tabSet.speechPlaced && tabSet.transcriptionPlaced
     }
 
     @ViewBuilder private var tabs: some View {
         if let deployed {
-            TabView(selection: $screen) {
+            TabView(selection: Binding(get: { screen }, set: { next in
+                if !assistantWorking { screen = next }
+            })) {
+                AssistantView(session: assistant, scheduler: assistantScheduler, models: models, preferred: chat?.entry.id,
+                              working: $assistantWorking) { id in
+                    if let id { deploying = id }
+                    screen = .deploy
+                }
+                .tabItem { Label("Assistant", systemImage: "sparkles") }
+                .tag(Screen.assistant)
+
                 DeployView(model: deployed, models: models, active: chat, showing: $deploying, about: aboutInToolbar ? { aboutPresented = true } : nil) {
                     switch deployed.entry.purpose {
                     case .chat:
@@ -197,8 +240,8 @@ struct RootView: View {
                             chat?.closeModel()
                             presentingTool = true
                         }
-                    case .speech: screen = .speak
-                    case .transcription: screen = .transcribe
+                    case .speech: audioPage = .speak; screen = .speak
+                    case .transcription: audioPage = .transcribe; screen = combinedAudio ? .speak : .transcribe
                     }
                 }
                     .tabItem { Label("Deploy", systemImage: "square.and.arrow.down") }
@@ -217,14 +260,25 @@ struct RootView: View {
                 }
                 // A speech model speaks one sentence at a time, so its page is
                 // built once it is placed.
-                if let speech, tabSet.holds(Screen.speak.rawValue) {
+                if combinedAudio, let speech, let transcription {
+                    VStack(spacing: 0) {
+                        Picker("Audio", selection: $audioPage) {
+                            Text("Speak").tag(Screen.speak)
+                            Text("Transcribe").tag(Screen.transcribe)
+                        }.pickerStyle(.segmented).padding(.horizontal)
+                        if audioPage == .speak { SpeakView(model: speech) }
+                        else { TranscribeView(model: transcription) }
+                    }
+                    .tabItem { Label("Audio", systemImage: "waveform") }
+                    .tag(Screen.speak)
+                } else if let speech, tabSet.holds(Screen.speak.rawValue) {
                     SpeakView(model: speech)
                         .tabItem { Label("Speak", systemImage: "waveform") }
                         .tag(Screen.speak)
                 }
                 // A transcription model reads one WAV at a time, so its page is
                 // built once it is placed.
-                if let transcription, tabSet.holds(Screen.transcribe.rawValue) {
+                if !combinedAudio, let transcription, tabSet.holds(Screen.transcribe.rawValue) {
                     TranscribeView(model: transcription)
                         .tabItem { Label("Transcribe", systemImage: "text.bubble") }
                         .tag(Screen.transcribe)
@@ -254,6 +308,9 @@ struct RootView: View {
                     ClassificationView(model: deployed)
                 }
             }
+            .sheet(isPresented: $reports.presented) {
+                ExpenseView(tracker: ExpenseTracker.shared, reports: reports, scheduler: assistantScheduler)
+            }
             .sheet(isPresented: $aboutPresented) {
                 AboutView(model: deployed).presentationDragIndicator(.visible)
             }
@@ -268,6 +325,7 @@ struct RootView: View {
                 let installed = chats.first { $0.entry.id == preferred && $0.isPlaced }
                     ?? chats.first { $0.isPlaced }
                 activeID = installed?.entry.id ?? ModelManifest.qwen3_06B.id
+                if explicit || CommandLine.arguments.contains("--import") { screen = .deploy }
                 if !explicit {
                     deploying = installed?.entry.id ?? models.first { $0.partialBytes > 0 }?.entry.id ?? activeID
                 }
@@ -277,7 +335,9 @@ struct RootView: View {
                    index + 1 < CommandLine.arguments.count,
                    let requested = Screen(rawValue: CommandLine.arguments[index + 1]),
                    isBuilt(requested) {
-                    if requested == .about && aboutInToolbar { aboutPresented = true } else { screen = requested }
+                    if requested == .about && aboutInToolbar { aboutPresented = true }
+                    else if requested == .transcribe && combinedAudio { audioPage = .transcribe; screen = .speak }
+                    else { screen = requested }
                 }
                 if CommandLine.arguments.contains("--omni"), let omni, omni.isPlaced {
                     deploying = omni.entry.id
@@ -299,12 +359,24 @@ struct RootView: View {
                     await importFolder(named: name)
                 }
             }
+            .onChange(of: appPhase, initial: true) { _, phase in
+                guard !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) else { return }
+                if phase == .active {
+                    Task {
+                        let tracker = ExpenseTracker.shared
+                        await tracker.refresh(ask: true)
+                        await reports.sync(ask: tracker.book.entries.contains { !$0.pending })
+                    }
+                } else if phase == .background {
+                    ExpenseTracker.shared.schedule()
+                }
+            }
             .onChange(of: models.map(\.isPlaced)) {
                 if chat?.isPlaced != true, let ready = chats.first(where: { $0.isPlaced }) {
                     activeID = ready.entry.id
                 }
             }
-            .onChange(of: busy) { _, busy in
+            .onChange(of: busy || assistantWorking) { _, busy in
                 // Opening the model, a turn and an import all outlive the display
                 // timeout, and a suspended app may not submit GPU work: the system
                 // refuses the command buffer. The screen stays awake for as long

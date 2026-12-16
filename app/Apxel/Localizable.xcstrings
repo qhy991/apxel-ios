@@ -4334,6 +4334,3020 @@
           }
         }
       }
+    },
+    "Assistant": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手"
+          }
+        }
+      }
+    },
+    "Audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频"
+          }
+        }
+      }
+    },
+    "Activity": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作记录"
+          }
+        }
+      }
+    },
+    "New task": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新任务"
+          }
+        }
+      }
+    },
+    "Events and reminders saved in this session appear here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次使用时保存的日程和提醒事项会显示在这里。"
+          }
+        }
+      }
+    },
+    "Clear activity": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空操作记录"
+          }
+        }
+      }
+    },
+    "Clearing activity keeps events and reminders in their apps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空记录不会删除系统日历和提醒事项中的内容。"
+          }
+        }
+      }
+    },
+    "How can I help?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天想做点什么？"
+          }
+        }
+      }
+    },
+    "Today’s agenda": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日日程"
+          }
+        }
+      }
+    },
+    "See my events for today": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看今天的会议和安排"
+          }
+        }
+      }
+    },
+    "Show my agenda today": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看我今天的日程"
+          }
+        }
+      }
+    },
+    "Find free time": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找空档"
+          }
+        }
+      }
+    },
+    "One hour tomorrow afternoon": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找出明天下午空闲的一小时"
+          }
+        }
+      }
+    },
+    "Find an hour of free time tomorrow afternoon": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天下午有一个小时的空闲时间吗？"
+          }
+        }
+      }
+    },
+    "Event": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建日程"
+          }
+        }
+      }
+    },
+    "Reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设提醒"
+          }
+        }
+      }
+    },
+    "Email": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写邮件"
+          }
+        }
+      }
+    },
+    "Try asking": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试着说"
+          }
+        }
+      }
+    },
+    "Schedule a project review tomorrow at 3pm for 30 minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天下午三点安排半小时的项目评审"
+          }
+        }
+      }
+    },
+    "Agenda": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日程"
+          }
+        }
+      }
+    },
+    "No events in this time range.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这段时间没有日程。"
+          }
+        }
+      }
+    },
+    "All day": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全天"
+          }
+        }
+      }
+    },
+    "Free": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲"
+          }
+        }
+      }
+    },
+    "New event": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建日程"
+          }
+        }
+      }
+    },
+    "Available times": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲时段"
+          }
+        }
+      }
+    },
+    "No matching time in this window.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这段时间没有符合条件的空档。"
+          }
+        }
+      }
+    },
+    "Tap a time to prepare a %lld min event.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择时段，准备一个 %lld 分钟的日程。"
+          }
+        }
+      }
+    },
+    "Add alert %lld min before": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加提前 %lld 分钟的提醒"
+          }
+        }
+      }
+    },
+    "Reminder saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存到提醒事项"
+          }
+        }
+      }
+    },
+    "Added to Calendar": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加到日历"
+          }
+        }
+      }
+    },
+    "Draft a reply": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起草回复"
+          }
+        }
+      }
+    },
+    "Please check the details": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认具体安排"
+          }
+        }
+      }
+    },
+    "Use one date and time, or fill in a draft below. No changes were made.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请指定一个日期和时间，或直接填写下方的草稿。尚未做任何更改。"
+          }
+        }
+      }
+    },
+    "New reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建提醒"
+          }
+        }
+      }
+    },
+    "On-device chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机对话"
+          }
+        }
+      }
+    },
+    "Install a chat model for open questions. Calendar and reminders work without one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装对话模型后可以自由提问。日程和提醒功能无需模型即可使用。"
+          }
+        }
+      }
+    },
+    "Allow calendar access in Settings. Checking availability needs full access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在设置中允许访问日历。查询空档需要完全访问权限。"
+          }
+        }
+      }
+    },
+    "Allow Reminders access in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在设置中允许访问提醒事项。"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        }
+      }
+    },
+    "Set up a writable default calendar or reminder list first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先设置可写入的默认日历或提醒事项列表。"
+          }
+        }
+      }
+    },
+    "Check the time and title. No changes were made.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查时间和标题。尚未做任何更改。"
+          }
+        }
+      }
+    },
+    "This event changed. Check it in Calendar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日程已发生变化，请在系统日历中查看。"
+          }
+        }
+      }
+    },
+    "Read screenshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别截图"
+          }
+        }
+      }
+    },
+    "Ask or add a task": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提问或添加任务"
+          }
+        }
+      }
+    },
+    "Record voice": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音输入"
+          }
+        }
+      }
+    },
+    "Install Whisper for voice input": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装 Whisper 使用语音输入"
+          }
+        }
+      }
+    },
+    "Voice and actions": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音和快捷操作"
+          }
+        }
+      }
+    },
+    "Recording stopped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音已停止。"
+          }
+        }
+      }
+    },
+    "Check the text before sending.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请核对识别出的文字，确认后再发送。"
+          }
+        }
+      }
+    },
+    "No text found in this image.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未在图片中识别到文字。"
+          }
+        }
+      }
+    },
+    "Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标题"
+          }
+        }
+      }
+    },
+    "Location (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地点（选填）"
+          }
+        }
+      }
+    },
+    "Starts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始时间"
+          }
+        }
+      }
+    },
+    "Use the displayed time": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认使用上方时间"
+          }
+        }
+      }
+    },
+    "Choose or confirm a time before saving.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先选择或确认时间。"
+          }
+        }
+      }
+    },
+    "This time is in the past.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个时间已经过去了。"
+          }
+        }
+      }
+    },
+    "Duration · %lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时长 · %lld 分钟"
+          }
+        }
+      }
+    },
+    "Ends": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束时间"
+          }
+        }
+      }
+    },
+    "Alert": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒"
+          }
+        }
+      }
+    },
+    "No alert": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不提醒"
+          }
+        }
+      }
+    },
+    "When due": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到时提醒"
+          }
+        }
+      }
+    },
+    "%lld min before": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提前 %lld 分钟"
+          }
+        }
+      }
+    },
+    "Only save if free": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在没有冲突时保存"
+          }
+        }
+      }
+    },
+    "Checks all calendars before saving to your default calendar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存到默认日历前，会检查所有日历中的冲突。"
+          }
+        }
+      }
+    },
+    "Saves to your default calendar without checking conflicts. Enable “Only save if free” to check.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将直接保存到默认日历。如需检查冲突，请开启“仅在没有冲突时保存”。"
+          }
+        }
+      }
+    },
+    "Time conflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间冲突"
+          }
+        }
+      }
+    },
+    "Save despite conflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍然保存"
+          }
+        }
+      }
+    },
+    "Add to Calendar": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到日历"
+          }
+        }
+      }
+    },
+    "Save reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存提醒"
+          }
+        }
+      }
+    },
+    "Email draft": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件草稿"
+          }
+        }
+      }
+    },
+    "Recipient": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收件人邮箱"
+          }
+        }
+      }
+    },
+    "Subject": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主题"
+          }
+        }
+      }
+    },
+    "Email body": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件正文"
+          }
+        }
+      }
+    },
+    "What should the email say?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希望邮件表达什么内容？"
+          }
+        }
+      }
+    },
+    "Draft on device": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在本机起草"
+          }
+        }
+      }
+    },
+    "Install a chat model to draft on device. You can also write the email here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装对话模型后可在本机起草，也可以直接填写邮件正文。"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制"
+          }
+        }
+      }
+    },
+    "Review in Mail": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开邮件确认发送"
+          }
+        }
+      }
+    },
+    "Queued in Mail": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已交给系统邮件排队发送"
+          }
+        }
+      }
+    },
+    "Draft saved in Mail": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿已保存到系统邮件"
+          }
+        }
+      }
+    },
+    "Cancelled. Your original draft is still here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消发送，原始草稿仍保留在这里。"
+          }
+        }
+      }
+    },
+    "Mail could not queue the message.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统邮件未能提交这封邮件。"
+          }
+        }
+      }
+    },
+    "Write only the email body in the language of the request. Do not add addresses or claim to have sent anything.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请使用用户请求的语言撰写邮件，只输出邮件正文。不要添加邮箱地址，不要声称已发送。"
+          }
+        }
+      }
+    },
+    "Hello,\n\nI’ve added %@ to my calendar for %@.\n\nThank you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你好，\n\n我已将“%@”添加到日历，时间是%@。\n\n谢谢！"
+          }
+        }
+      }
+    },
+    "Open Apxel and allow full calendar access from Today’s agenda first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先打开 Apxel，点击“今日日程”并允许完全访问日历。"
+          }
+        }
+      }
+    },
+    "No free hour tomorrow afternoon.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天下午没有连续一小时的空档。"
+          }
+        }
+      }
+    },
+    "No events today.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天没有日程。"
+          }
+        }
+      }
+    },
+    "Ongoing": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进行中"
+          }
+        }
+      }
+    },
+    "Find a free hour tomorrow afternoon": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找明天下午空闲的一小时"
+          }
+        }
+      }
+    },
+    "Chat replies don’t perform actions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话回复不会操作系统或发送邮件。"
+          }
+        }
+      }
+    },
+    "Meeting prep": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会前准备"
+          }
+        }
+      }
+    },
+    "Check the 30 minutes before each event tomorrow": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查明天每场会议前的 30 分钟"
+          }
+        }
+      }
+    },
+    "Reserve 30 minutes before each meeting tomorrow for prep": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天每场会议前预留 30 分钟做准备"
+          }
+        }
+      }
+    },
+    "Check this plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认执行计划"
+          }
+        }
+      }
+    },
+    "Show events": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看日程"
+          }
+        }
+      }
+    },
+    "Use the first available %lld min. Review before saving.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找首个可用的 %lld 分钟时段，确认后再保存。"
+          }
+        }
+      }
+    },
+    "Only the requested time range will be read. Event details stay out of the model.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只查询相关时段。日程详情不会传给模型。"
+          }
+        }
+      }
+    },
+    "Check calendars": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查询日历"
+          }
+        }
+      }
+    },
+    "No upcoming busy events with a start time in this range.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这段时间内没有尚未开始且标记为忙碌的定时日程。"
+          }
+        }
+      }
+    },
+    "%lld of %lld events have %lld min free beforehand.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld 场日程中，%1$lld 场之前有 %3$lld 分钟的空档。"
+          }
+        }
+      }
+    },
+    "Includes timed busy events. Each block needs your confirmation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按有具体时间的忙碌日程计算。每段准备时间都由你单独确认。"
+          }
+        }
+      }
+    },
+    "This preparation window has already started.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这段准备时间已开始，剩余时间不足。"
+          }
+        }
+      }
+    },
+    "Review preparation block": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认准备时间"
+          }
+        }
+      }
+    },
+    "This block ends when the meeting starts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备时间在会议开始时结束。"
+          }
+        }
+      }
+    },
+    "The model couldn’t produce a valid plan. No calendar was read or changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能得到可用的计划。没有读取或修改日历。"
+          }
+        }
+      }
+    },
+    "Edit request": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改要求"
+          }
+        }
+      }
+    },
+    "Check remaining meetings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新检查其他会议"
+          }
+        }
+      }
+    },
+    "Planning on device…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在本机解析任务…"
+          }
+        }
+      }
+    },
+    "%lld ms": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 毫秒"
+          }
+        }
+      }
+    },
+    "Already reserved": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已预留准备时间"
+          }
+        }
+      }
+    },
+    "Testing with sample data…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在用示例数据测试…"
+          }
+        }
+      }
+    },
+    "Return to Assistant": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回助手"
+          }
+        }
+      }
+    },
+    "Request mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求模式"
+          }
+        }
+      }
+    },
+    "Agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent"
+          }
+        }
+      }
+    },
+    "Quick mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷模式"
+          }
+        }
+      }
+    },
+    "Quick mode · Install an Agent model": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷模式 · 安装 Agent 模型"
+          }
+        }
+      }
+    },
+    "Find free time → Event draft": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找空档 → 日程草稿"
+          }
+        }
+      }
+    },
+    "Local draft review": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地草稿核对"
+          }
+        }
+      }
+    },
+    "Find %lld min. Only candidate times go to the on-device model.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找 %lld 分钟的空档。只向本机模型提供候选时间。"
+          }
+        }
+      }
+    },
+    "Agent suggested the earliest start": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 建议选最早的时段"
+          }
+        }
+      }
+    },
+    "Agent suggested the latest start": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 建议选最晚的时段"
+          }
+        }
+      }
+    },
+    "One time fits": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有一个符合条件的时段"
+          }
+        }
+      }
+    },
+    "Choose a start time": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择开始时间"
+          }
+        }
+      }
+    },
+    "Couldn’t select a time. Choose one below.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能确定合适的时间，请从下方选择。"
+          }
+        }
+      }
+    },
+    "Review invitation": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看邀请邮件草稿"
+          }
+        }
+      }
+    },
+    "%lld model calls": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调用模型 %lld 次"
+          }
+        }
+      }
+    },
+    "Invitation draft available after saving. You choose the recipient and send.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存日程后可查看邀请邮件草稿。收件人和发送操作由你决定。"
+          }
+        }
+      }
+    },
+    "Hello,\n\nCould we meet on %@ to discuss %@? Please let me know if this time works for you.\n\nThank you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你好，\n\n想邀请你在 %@ 一起讨论「%@」。这个时间方便吗？\n\n谢谢！"
+          }
+        }
+      }
+    },
+    "Auto expenses": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动记账"
+          }
+        }
+      }
+    },
+    "Today": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天"
+          }
+        }
+      }
+    },
+    "Photos access needed": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需允许访问相册"
+          }
+        }
+      }
+    },
+    "Limited Photos access": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能读取获准的照片"
+          }
+        }
+      }
+    },
+    "Checking new screenshots…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在识别新截图…"
+          }
+        }
+      }
+    },
+    "Screenshot after paying to log it": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款后截屏，自动入账"
+          }
+        }
+      }
+    },
+    "Food & drink": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "餐饮"
+          }
+        }
+      }
+    },
+    "Transport & travel": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交通出行"
+          }
+        }
+      }
+    },
+    "Shopping": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购物"
+          }
+        }
+      }
+    },
+    "Healthcare": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "医疗健康"
+          }
+        }
+      }
+    },
+    "Bills": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生活缴费"
+          }
+        }
+      }
+    },
+    "Other": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
+          }
+        }
+      }
+    },
+    "Payment": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款"
+          }
+        }
+      }
+    },
+    "Spent this month": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本月支出"
+          }
+        }
+      }
+    },
+    "Recorded expenses": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支出明细"
+          }
+        }
+      }
+    },
+    "No expenses yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无已入账支出"
+          }
+        }
+      }
+    },
+    "Needs review · excluded from totals": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待核对 · 未计入支出"
+          }
+        }
+      }
+    },
+    "Couldn’t update ledger": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账本更新失败"
+          }
+        }
+      }
+    },
+    "Allow full Photos access in Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往设置允许完全访问相册"
+          }
+        }
+      }
+    },
+    "New local screenshots are checked on device when active and during available background refreshes. Only CNY expenses are supported. Dates use screenshot time. No images or full OCR text are saved in the ledger.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动检查开启后新增的本机截图。打开应用时补记，系统允许后台刷新时也会自动处理。仅支持人民币支出，时间按截图时间记录。账本不保存截图或完整识别文字。"
+          }
+        }
+      }
+    },
+    "Amount in CNY": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金额（元）"
+          }
+        }
+      }
+    },
+    "Category": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分类"
+          }
+        }
+      }
+    },
+    "Save expense": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存并计入支出"
+          }
+        }
+      }
+    },
+    "Delete expense": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除记录"
+          }
+        }
+      }
+    },
+    "Delete expense?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除这笔支出？"
+          }
+        }
+      }
+    },
+    "Edit expense": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑支出"
+          }
+        }
+      }
+    },
+    "Expense recorded": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已自动记账"
+          }
+        }
+      }
+    },
+    "Needs review · not counted": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待核对，未计入支出"
+          }
+        }
+      }
+    },
+    "Already recorded": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重复截图，已跳过"
+          }
+        }
+      }
+    },
+    "No text detected in screenshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图中未识别到文字"
+          }
+        }
+      }
+    },
+    "No payment detected": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未识别到付款凭证"
+          }
+        }
+      }
+    },
+    "Couldn’t identify the amount": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未识别到付款金额"
+          }
+        }
+      }
+    },
+    "Not a completed CNY expense": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未计入，非有效人民币支出"
+          }
+        }
+      }
+    },
+    "Last screenshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近处理的截图"
+          }
+        }
+      }
+    },
+    "Amount found without payment confirmation": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有金额，未找到支付成功提示"
+          }
+        }
+      }
+    },
+    "Couldn’t confirm payment status": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能确认付款成功"
+          }
+        }
+      }
+    },
+    "Auto expenses · Reports": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动记账 · 月报"
+          }
+        }
+      }
+    },
+    "Monthly spending report": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消费月报"
+          }
+        }
+      }
+    },
+    "See last month’s spending trends and category breakdown in Apxel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击查看上月支出趋势、消费分类和最大单笔支出。"
+          }
+        }
+      }
+    },
+    "Expense view": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账本视图"
+          }
+        }
+      }
+    },
+    "Report": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "月报"
+          }
+        }
+      }
+    },
+    "Transactions": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明细"
+          }
+        }
+      }
+    },
+    "Previous month": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上个月"
+          }
+        }
+      }
+    },
+    "Next month": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下个月"
+          }
+        }
+      }
+    },
+    "Return to this month": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到本月"
+          }
+        }
+      }
+    },
+    "Allow notifications in Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往系统设置允许通知"
+          }
+        }
+      }
+    },
+    "Retry scheduling": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新安排通知"
+          }
+        }
+      }
+    },
+    "Next alert": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次提醒"
+          }
+        }
+      }
+    },
+    "On the 1st at 9 AM, tap the notification to open last month’s report. Amounts stay out of notifications.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每月 1 日上午 9 点提醒，点通知即可查看上月报告。通知不显示金额和商户。"
+          }
+        }
+      }
+    },
+    "No recorded expenses": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当月暂无已入账支出"
+          }
+        }
+      }
+    },
+    "Charts update automatically when expenses are recorded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有支出入账后，图表会自动更新。"
+          }
+        }
+      }
+    },
+    "Largest expense": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大单笔支出"
+          }
+        }
+      }
+    },
+    "View transactions": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看支出明细"
+          }
+        }
+      }
+    },
+    "Based on recorded expenses only. Dates use screenshot time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅统计已入账的支出，日期按截图时间计算。"
+          }
+        }
+      }
+    },
+    "Recorded spending": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已入账支出"
+          }
+        }
+      }
+    },
+    "%@ vs. last month · first %lld days": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "较上月同期 %1$@ · 前 %2$lld 天"
+          }
+        }
+      }
+    },
+    "%@ vs. previous month": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "较上月 %@"
+          }
+        }
+      }
+    },
+    "No prior spending to compare": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无上月可比数据"
+          }
+        }
+      }
+    },
+    "Payments": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消费笔数"
+          }
+        }
+      }
+    },
+    "Per payment": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均每笔"
+          }
+        }
+      }
+    },
+    "%lld pending · excluded": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 笔待核对，未计入支出"
+          }
+        }
+      }
+    },
+    "Spending by category": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支出分类"
+          }
+        }
+      }
+    },
+    "Largest category": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占比最高"
+          }
+        }
+      }
+    },
+    "Daily spending": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日支出"
+          }
+        }
+      }
+    },
+    "Peak day": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支出最高"
+          }
+        }
+      }
+    },
+    "Day %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 日"
+          }
+        }
+      }
+    },
+    "Touch the chart to inspect a day.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住图表查看每日金额"
+          }
+        }
+      }
+    },
+    "Spending insights": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消费洞察"
+          }
+        }
+      }
+    },
+    "Top merchants": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "商户排行"
+          }
+        }
+      }
+    },
+    "Weekdays and weekends": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作日与周末"
+          }
+        }
+      }
+    },
+    "Possible recurring charges": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "疑似周期扣款"
+          }
+        }
+      }
+    },
+    "Unusually large payments": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "异常大额支出"
+          }
+        }
+      }
+    },
+    "Analyze my spending this month": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析本月开销"
+          }
+        }
+      }
+    },
+    "How much did I spend on coffee this month?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本月喝咖啡花了多少钱？"
+          }
+        }
+      }
+    },
+    "List possible recurring charges": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列出可能的自动续费"
+          }
+        }
+      }
+    },
+    "Where did I spend the most over the last three months?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "过去三个月在哪家店花得最多？"
+          }
+        }
+      }
+    },
+    "Compare weekend and weekday spending": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比较周末和工作日的消费"
+          }
+        }
+      }
+    },
+    "Show unusual expenses": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看异常消费"
+          }
+        }
+      }
+    },
+    "Try this month, last month, or the last 3 months.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂不支持这个时间范围，请试试本月、上月或过去三个月。"
+          }
+        }
+      }
+    },
+    "Merchant contains “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "商户名称包含“%@”"
+          }
+        }
+      }
+    },
+    "Coffee matches merchant names and may include food.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按咖啡商户名称估算，可能包含餐食等其他消费。"
+          }
+        }
+      }
+    },
+    "No matching payments recorded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有符合条件的已入账记录。"
+          }
+        }
+      }
+    },
+    "%lld recorded payments": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已入账 %lld 笔"
+          }
+        }
+      }
+    },
+    "Only confirmed entries · Screenshot dates": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅统计已确认记录 · 按截图日期"
+          }
+        }
+      }
+    },
+    "Average per day": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日均支出"
+          }
+        }
+      }
+    },
+    "Weekdays": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作日"
+          }
+        }
+      }
+    },
+    "Weekends": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "周末"
+          }
+        }
+      }
+    },
+    "Includes days with no recorded payments. Weekends follow your calendar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日均包含未记账的日期，周末按系统日历划分。"
+          }
+        }
+      }
+    },
+    "Ranking excludes unnamed merchants.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未识别商户名的记录不参与排名。"
+          }
+        }
+      }
+    },
+    "Open monthly report": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开消费月报"
+          }
+        }
+      }
+    },
+    "%lld days · %@ in total": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 天 · 合计 %2$@"
+          }
+        }
+      }
+    },
+    "AI pick": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 精选"
+          }
+        }
+      }
+    },
+    "Spending was unchanged in comparable periods.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两个对比时段的支出持平。"
+          }
+        }
+      }
+    },
+    "Spending rose by %@. %@ had the largest increase at %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支出增加 %1$@，其中%2$@增加最多，多花了 %3$@。"
+          }
+        }
+      }
+    },
+    "Spending fell by %@. %@ had the largest decrease at %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支出减少 %1$@，其中%2$@减少最多，少花了 %3$@。"
+          }
+        }
+      }
+    },
+    "%@ led at %@, %@ of spending.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@支出最多，共 %2$@，占总支出的 %3$@。"
+          }
+        }
+      }
+    },
+    "%@ accounted for %@ across %lld payments.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在%1$@消费 %3$lld 笔，占总支出的 %2$@。"
+          }
+        }
+      }
+    },
+    "%lld unusually large payments worth checking.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %lld 笔金额明显高于同类消费，建议核对。"
+          }
+        }
+      }
+    },
+    "%lld possible recurring charges to review.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发现 %lld 项疑似周期扣款，可在下方核对。"
+          }
+        }
+      }
+    },
+    "At least 3× the median of 5–20 earlier payments in the same category, looking back three months from the start of the report.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金额达到此前 5 至 20 笔同类消费中位数的 3 倍。历史记录从报告起始月往前追溯 3 个月。"
+          }
+        }
+      }
+    },
+    "Category median %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同类消费中位数 %@"
+          }
+        }
+      }
+    },
+    "Same merchant and amount once a month for three consecutive months, within three days. Check the subscription with the merchant.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一商户、同一金额连续三个月各出现一次，扣款日相差不超过 3 天。是否订阅请向商户核实。"
+          }
+        }
+      }
+    },
+    "Set up a sending account": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置发件账户"
+          }
+        }
+      }
+    },
+    "In Settings, open Apps → Mail → Mail Accounts → Add Account. Sign in with your own address and return here. On iOS 17, open Settings → Mail → Accounts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往「设置 → App → 邮件 → 邮件账户 → 添加账户」，登录你自己的邮箱，再回到这里。iOS 17 请前往「设置 → 邮件 → 账户」。"
+          }
+        }
+      }
+    },
+    "Rewrite on device": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在本机润色"
+          }
+        }
+      }
+    },
+    "163 Inbox": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "163 收件箱"
+          }
+        }
+      }
+    },
+    "Enter a personal @163.com address and a client authorization code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填写完整的个人 @163.com 邮箱和客户端授权码。"
+          }
+        }
+      }
+    },
+    "Sign-in failed. Check the 163 address and client code, then reconnect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录失败，请检查邮箱和授权码。已连接的账户请断开后重新连接。"
+          }
+        }
+      }
+    },
+    "163 refused inbox access. Check IMAP and account security on the 163 website.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网易拒绝了收件箱访问，请在网页版检查 IMAP 是否开启及账户安全提示。"
+          }
+        }
+      }
+    },
+    "Could not connect to 163 over TLS. Check the network and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法与网易建立安全连接，请检查网络后重试。"
+          }
+        }
+      }
+    },
+    "Could not safely display this response from 163.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件响应过大或格式暂不支持。"
+          }
+        }
+      }
+    },
+    "The mailbox changed. Refresh the inbox.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮箱内容已变化，请刷新收件箱。"
+          }
+        }
+      }
+    },
+    "Could not access the device Keychain. Unlock the phone and retry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问本机钥匙串，请解锁后重试。"
+          }
+        }
+      }
+    },
+    "Checking inbox…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查收件箱…"
+          }
+        }
+      }
+    },
+    "Check connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查连接"
+          }
+        }
+      }
+    },
+    "Connect for read-only mail and local summaries": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接后只读查看邮件，支持本机摘要"
+          }
+        }
+      }
+    },
+    "%lld unread in the latest %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 %2$lld 封中有 %1$lld 封未读"
+          }
+        }
+      }
+    },
+    "Summarize subjects": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "概括邮件标题"
+          }
+        }
+      }
+    },
+    "No matching messages in this snapshot.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近的邮件中没有符合条件的记录。"
+          }
+        }
+      }
+    },
+    "No subject": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无主题"
+          }
+        }
+      }
+    },
+    "Disconnect 163 on this iPhone?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在本机断开 163 邮箱？"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断开连接"
+          }
+        }
+      }
+    },
+    "This removes the saved code and local list. Revoke the code separately on the 163 website.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机将删除已存的授权码和邮件列表。如需撤销授权码，请前往网易邮箱网页版。"
+          }
+        }
+      }
+    },
+    "Use Settings → POP3/SMTP/IMAP on 163 webmail to enable IMAP and create a client code. Never enter your mailbox password here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录网易邮箱网页版，在「设置 → POP3/SMTP/IMAP」中开启 IMAP，生成客户端授权码。请勿输入邮箱登录密码。"
+          }
+        }
+      }
+    },
+    "Open 163 webmail": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开网易邮箱网页版"
+          }
+        }
+      }
+    },
+    "Your @163.com address": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的邮箱地址（含 @163.com）"
+          }
+        }
+      }
+    },
+    "Client authorization code": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户端授权码"
+          }
+        }
+      }
+    },
+    "Apxel connects directly to 163 over TLS. It saves the code in this iPhone’s Keychain after verification. The code may allow more access than Apxel uses.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机通过 TLS 直连网易，验证成功后将授权码保存在本机钥匙串。授权码本身的权限可能超出本应用实际使用的范围。"
+          }
+        }
+      }
+    },
+    "Refreshes up to 20 recent headers on activation. Opening a message loads a text preview. No sending, deleting or marking as read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到前台时刷新最近 20 封邮件的标题等信息。点开邮件才加载正文预览。此连接不会发信、删信或标为已读。"
+          }
+        }
+      }
+    },
+    "Connect 163": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 163 邮箱"
+          }
+        }
+      }
+    },
+    "Refresh": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新"
+          }
+        }
+      }
+    },
+    "Latest 20 · Read only · Filters apply to this list": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 20 封 · 只读 · 仅筛选本列表"
+          }
+        }
+      }
+    },
+    "Filter sender or subject": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索发件人或主题"
+          }
+        }
+      }
+    },
+    "Unread": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未读"
+          }
+        }
+      }
+    },
+    "No supported text found. Open the original in Mail.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到可预览的文本，请使用邮箱查看原文。"
+          }
+        }
+      }
+    },
+    "Analyze on device": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在本机分析邮件"
+          }
+        }
+      }
+    },
+    "Partial message · Quotes or later content may be omitted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅显示部分正文，可能省略了引用或后续内容。"
+          }
+        }
+      }
+    },
+    "Loading preview…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载预览…"
+          }
+        }
+      }
+    },
+    "Message preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件预览"
+          }
+        }
+      }
+    },
+    "AI uses a short excerpt. Verify dates and requests in the original email.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 仅分析有限内容，具体要求和时间请核对原邮件。"
+          }
+        }
+      }
+    },
+    "Install a chat model in Deploy to analyze mail on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「部署」中安装对话模型即可在本机分析邮件。"
+          }
+        }
+      }
+    },
+    "Analysis unavailable. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法分析，请重试。"
+          }
+        }
+      }
+    },
+    "Check the recipient and send in Mail. Connect 163 Inbox separately to read messages.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在系统邮件中核对收件人并发送。阅读邮件需另行连接「163 收件箱」。"
+          }
+        }
+      }
+    },
+    "Mail handles sending. To read messages, connect 163 Inbox on the Assistant screen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统邮件负责发信。阅读邮件请在助手首页连接「163 收件箱」。"
+          }
+        }
+      }
+    },
+    "Draft to sender": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给发件人写邮件"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

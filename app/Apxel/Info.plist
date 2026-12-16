@@ -35,6 +35,24 @@
 	     text for zh-Hans. check-app-product.py compares the three. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Apxel downloads the model files from a folder on your local network when you paste that folder's address on the Deploy screen.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Apxel checks new screenshots for successful payments and automatically logs expenses on this device. Full access lets it find future screenshots. Images are not uploaded.</string>
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>org.example.apxel.expenses</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Apxel reads your calendar to show your schedule, find free time and check conflicts before saving events you confirm.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Apxel adds events you confirm to your calendar.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Apxel saves reminders you confirm to your default list.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Apxel uses the camera for on-device scene descriptions and photos you attach to questions.</string>
 	<key>NSMicrophoneUsageDescription</key>

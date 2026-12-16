@@ -1,6 +1,6 @@
 /// Which pages the tab bar holds, from what is placed on the phone.
 ///
-/// Deploy and About are always there: what to do, and what this build is. The
+/// Assistant, Deploy and About are always there: what to do, and what this build is. The
 /// pages that talk to a model need that model placed first, so the tab bar
 /// follows the phone: a chat model is opened and decoded turn by turn, a speech
 /// model speaks one sentence at a time and is never opened, and a transcription
@@ -25,7 +25,7 @@ public struct TabSet: Sendable, Hashable {
     /// caller rather than a missing placement.
     public func holds(_ page: String) -> Bool {
         switch page {
-        case "Deploy", "About": return true
+        case "Assistant", "Deploy", "About": return true
         case "Chat", "Capability": return chatPlaced
         case "Speak": return speechPlaced
         case "Transcribe": return transcriptionPlaced
