@@ -16,9 +16,10 @@ Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once a
 
 1. On a physical iPhone, choose **Deploy → Omni → Download model**. The three files total 1.41 GB. ModelScope is the default. You can switch to Hugging Face before downloading or after pausing.
 2. Tap **Open Omni → Explore the Apxel logo**, then send the suggested question. This example uses the bundled icon, so you can try it without opening your photo library.
-3. Choose a photo and record or import up to 30 seconds of audio. Try asking *Which part of the photo does the speaker describe?* Keep the attachments to ask another question. Every answer starts with a fresh text context.
+3. Choose a photo and record or import up to 30 seconds of audio. Try asking *Which part of the photo does the speaker describe?* Reuse the attachments for a new question, or tap **Follow up** to carry over the last two exchanges. Expand **Included messages** to review them. Changing attachments resets this history.
+4. Use the speaker button to read the answer aloud with the iOS system voice. Tap again to stop.
 
-**Scope** · LFM3-Omni-2B accepts one image, mono audio and text together. The app fits images into a 384 × 384 frame and returns up to 192 text tokens. Video and generated audio are outside this mode. Use the separate Speech tab for text-to-speech. Image prompts, joint image and audio prompts, and repeated questions with the same attachments have been verified on iPhone 17 Pro. The simulator covers import and UI.
+**Scope** · LFM3-Omni-2B accepts one image, mono audio and text together. The app fits images into a 384 × 384 frame and returns up to 192 text tokens. The model outputs text only. The speaker button uses iOS speech synthesis. For Qwen3-TTS, use the separate Speech tab. Video input is unsupported. Image prompts, joint image and audio prompts, and repeated questions with the same attachments have been verified on iPhone 17 Pro. The simulator covers import and UI.
 
 ## Try the UI on a Mac
 
@@ -83,7 +84,9 @@ Models, recordings and exported files can be accessed through the app’s Docume
 
 Swift prepares the photo and 16 kHz audio locally. [OmniSession](app/Apxel/OmniSession.swift) sends them to the [Rust bridge](engine/apxrun/src/omni) on the same engine thread used for chat. The bridge reads GGUF through [ApxInf Metal](https://github.com/qhy991/apxinf-metal), maps quantized matrices and uses its Q4_K and Q6_K kernels with [MLX](https://github.com/ml-explore/mlx). It opens the projector on the first media request.
 
-The pinned engine already includes the causal depthwise convolution and half-split RoPE shader bodies shared with [MetalInfer](https://github.com/qhy991/metalinfer). No extra checkout is required. A session keeps at most one image and one audio projection for follow-up questions, and releases them when the sheet closes.
+The pinned engine already includes the causal depthwise convolution and half-split RoPE shader bodies shared with [MetalInfer](https://github.com/qhy991/metalinfer). No extra checkout is required. The [fused QK kernel](engine/apxrun/src/omni/fused.rs) combines RMS normalization and rotation for 16 query and 4 key heads. Its tests compare BF16 output with the original ApxInf operations.
+
+Opening Omni prepares the text weights on the engine thread. Reusing identical attachments skips encoding and the corresponding part of the decoder prefill. Only the media prefix is reused automatically. Each question gets its own preallocated KV cache. Closing the sheet releases the model and attachment cache. The audio downsampler processes long recordings in overlapping blocks of 512 frames.
 
 ## Development
 
@@ -92,7 +95,7 @@ The pinned engine already includes the causal depthwise convolution and half-spl
 - [apxrun.h](engine/apxrun/include/apxrun.h) defines the C boundary. Keep Metal work on the engine thread.
 - Run the offline suite with `swift test --package-path app/ApxelKit`. Run `APXEL_LIVE_DOWNLOAD=1 swift test --package-path app/ApxelKit --filter CatalogTests` to test ModelScope resume and switching from Hugging Face with Qwen files (about 11 MB).
 - For a signed device with Qwen3 installed, launch with `--model qwen3-0.6b --tab Chat --smoke-chat` for a short fixed prompt. A launch with `--model qwen3-0.6b --download` starts that catalog download with cellular disabled.
-- For a Debug build with Omni installed, launch with `--model lfm3-omni-2b-q4-k-m --omni --smoke-omni` to ask about the icon. Add `--smoke-omni-audio` to include your own short `Documents/omni-sample.wav`. These switches do not activate the microphone.
-- Append `--bench-omni` to run 11 requests in one session. The first request loads the model. The next 10 reuse attachment projections and start with fresh decoder state. The app writes timing data to `Library/Caches/omni-benchmark.json` in its container. Time to first token includes queueing and model loading and excludes image resizing and audio resampling. Divide the tokens after the first by the remaining time for decode throughput. The process footprint is sampled roughly every 50 ms and may miss short peaks.
+- For a Debug build with Omni installed, launch with `--model lfm3-omni-2b-q4-k-m --omni --smoke-omni` to ask about the icon. Add `--smoke-omni-audio` to include your own short `Documents/omni-sample.wav`. Use `--smoke-omni-followup` to recall a project name from the first question. These switches do not activate the microphone.
+- Append `--bench-omni` to run 11 requests in one session. The benchmark disables preloading. The first request loads the model. The next 10 reuse the media prefix and independently compute the question and answer tokens. The app writes timing data to `Library/Caches/omni-benchmark.json` in its container. Time to first token includes queueing and model loading and excludes image resizing and audio resampling. Divide the tokens after the first by the remaining time for decode throughput. The process footprint is sampled roughly every 50 ms and may miss short peaks.
 
 Contributions are welcome. Include a reproducible case, the model ID, the OS and hardware family and relevant test results. Remove personal identifiers, prompts, recordings and signing data.

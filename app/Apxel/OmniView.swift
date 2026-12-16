@@ -8,6 +8,9 @@ struct OmniView: View {
     @State private var session = OmniSession()
     @State private var media = OmniMedia()
     @State private var recorder = Recorder()
+    @State private var reader = OmniReader()
+    @State private var history: [[String]] = []
+    @State private var lastQuestion = ""
     @State private var selection: PhotosPickerItem?
     @State private var importing = false
     @State private var preparing = false
@@ -28,77 +31,112 @@ struct OmniView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack(spacing: 12) {
-                        Image("ApxelMark").resizable().frame(width: 52, height: 52)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Ask Omni").font(.title2.bold())
-                            Text("Text, photos and sound on this iPhone").font(.subheadline).foregroundStyle(.secondary)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        HStack(spacing: 12) {
+                            Image("ApxelMark").resizable().frame(width: 52, height: 52)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Ask Omni").font(.title2.bold())
+                                Text("Text, photos and sound on this iPhone").font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
-                    }
-                    VStack(alignment: .leading, spacing: 14) {
-                        attachments
-                        TextField("Ask a question or describe a task", text: $question, axis: .vertical)
-                            .lineLimit(3...7).focused($typing).disabled(busy)
-                        Divider()
-                        controls
-                    }
-                    .padding().background(.background, in: RoundedRectangle(cornerRadius: 22))
-                    Text("Each question starts fresh. Add a photo, a recording or both. Audio can be up to 30 seconds.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    if !busy && answer.isEmpty && prompt.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Try a question").font(.headline)
-                            if photo.isEmpty && audio.isEmpty {
-                                Button {
-                                    Task {
-                                        guard let data = UIImage(named: "ApxelMark")?.pngData() else { return }
-                                        preparing = true
-                                        defer { preparing = false }
-                                        do {
-                                            try await attachPhoto(data)
-                                            question = word("What letter and colors do you see in this logo?")
-                                        } catch { problem = Failure(error).message }
-                                    }
-                                } label: { Label("Explore the Apxel logo", systemImage: "photo") }
-                                suggestion("Suggest three ideas for a weekend outdoors.", icon: "mountain.2")
-                            } else {
-                                if !photo.isEmpty && !audio.isEmpty {
-                                    suggestion("How does the recording relate to the photo?", icon: "link")
-                                }
-                                if !photo.isEmpty { suggestion("Describe the photo in one sentence.", icon: "photo") }
-                                if !audio.isEmpty { suggestion("Transcribe this recording.", icon: "waveform") }
-                            }
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding()
-                            .background(.background, in: RoundedRectangle(cornerRadius: 20))
-                    }
-                    if let problem { Text(problem).foregroundStyle(.red) }
-                    if running || !answer.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Text("Answer").font(.headline)
-                                Spacer()
-                                if running { ProgressView().controlSize(.small) }
-                                else { ShareLink(item: answer) }
-                            }
-                            if answer.isEmpty { Text("Processing on device…").foregroundStyle(.secondary) }
-                            else { answerText.textSelection(.enabled).lineSpacing(4) }
-                            if let result {
+                        VStack(alignment: .leading, spacing: 14) {
+                            attachments
+                            if !history.isEmpty {
                                 HStack {
-                                    Label(String(format: "%.2f s", result.first), systemImage: "bolt")
-                                        .accessibilityLabel(Text("First token"))
-                                        .accessibilityValue(String(format: "%.2f s", result.first))
+                                    Label("Following up", systemImage: "arrowshape.turn.up.left")
+                                        .font(.subheadline.weight(.medium))
                                     Spacer()
-                                    Text(String(format: "%.2f s", result.elapsed))
-                                    Text(verbatim: "·  \(result.tokens) tokens")
-                                }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    Button("Start fresh") { resetConversation() }.disabled(busy)
+                                }
+                                DisclosureGroup("Included messages") {
+                                    ForEach(history.indices, id: \.self) { index in
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(history[index][0]).bold()
+                                            Text(history[index][1]).foregroundStyle(.secondary)
+                                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                                    }
+                                }.font(.footnote)
                             }
-                        }.padding().background(.background, in: RoundedRectangle(cornerRadius: 20))
-                    }
-                }.frame(maxWidth: 650).padding(20)
+                            TextField("Ask a question or describe a task", text: $question, axis: .vertical)
+                                .lineLimit(3...7).focused($typing).disabled(busy)
+                            Divider()
+                            controls
+                        }
+                        .padding().background(.background, in: RoundedRectangle(cornerRadius: 22))
+                        Text("Tap Follow up to include up to two previous exchanges. Changing attachments starts fresh. Audio limit is 30 seconds.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if !busy && history.isEmpty && answer.isEmpty && prompt.isEmpty {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Try a question").font(.headline)
+                                if photo.isEmpty && audio.isEmpty {
+                                    Button {
+                                        Task {
+                                            guard let data = UIImage(named: "ApxelMark")?.pngData() else { return }
+                                            preparing = true
+                                            defer { preparing = false }
+                                            do {
+                                                try await attachPhoto(data)
+                                                question = word("What letter and colors do you see in this logo?")
+                                            } catch { problem = Failure(error).message }
+                                        }
+                                    } label: { Label("Explore the Apxel logo", systemImage: "photo") }
+                                    suggestion("Suggest three ideas for a weekend outdoors.", icon: "mountain.2")
+                                } else {
+                                    if !photo.isEmpty && !audio.isEmpty {
+                                        suggestion("How does the recording relate to the photo?", icon: "link")
+                                    }
+                                    if !photo.isEmpty { suggestion("Describe the photo in one sentence.", icon: "photo") }
+                                    if !audio.isEmpty { suggestion("Transcribe this recording.", icon: "waveform") }
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                                .background(.background, in: RoundedRectangle(cornerRadius: 20))
+                        }
+                        if let problem { Text(problem).foregroundStyle(.red) }
+                        if running || !answer.isEmpty {
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack {
+                                    Text("Answer").font(.headline)
+                                    Spacer()
+                                    if running { ProgressView().controlSize(.small) }
+                                    else {
+                                        Button {
+                                            if reader.speaking { reader.stop() }
+                                            else { reader.speak(String(formattedAnswer.characters)) }
+                                        } label: {
+                                            if reader.speaking { Label("Stop reading", systemImage: "stop.circle") }
+                                            else { Label("Read aloud", systemImage: "speaker.wave.2") }
+                                        }.labelStyle(.iconOnly).disabled(busy).frame(minWidth: 44, minHeight: 44)
+                                        ShareLink(item: answer)
+                                    }
+                                }
+                                if answer.isEmpty { Text("Processing on device…").foregroundStyle(.secondary) }
+                                else { Text(formattedAnswer).textSelection(.enabled).lineSpacing(4) }
+                                if let result {
+                                    Button { followUp() } label: {
+                                        Label("Follow up", systemImage: "arrowshape.turn.up.left")
+                                    }.buttonStyle(.bordered).disabled(busy)
+                                    HStack {
+                                        Label(String(format: "%.2f s", result.first), systemImage: "bolt")
+                                            .accessibilityLabel(Text("First token"))
+                                            .accessibilityValue(String(format: "%.2f s", result.first))
+                                        Spacer()
+                                        Text(String(format: "%.2f s", result.elapsed))
+                                        Text(verbatim: "·  \(result.tokens) tokens")
+                                    }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                }
+                            }.padding().background(.background, in: RoundedRectangle(cornerRadius: 20))
+                                .id("omni-answer")
+                        }
+                    }.frame(maxWidth: 650).padding(20)
+                }
+                .onChange(of: running) { _, active in
+                    guard !active, !answer.isEmpty, !typing else { return }
+                    withAnimation { scroll.scrollTo("omni-answer", anchor: .top) }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Color(uiColor: .systemGroupedBackground))
@@ -121,7 +159,16 @@ struct OmniView: View {
                     } catch { problem = Failure(error).message }
                 }
             }
+            .onAppear {
+                if !CommandLine.arguments.contains("--bench-omni") {
+                    session.prepare(on: model.engine, folder: model.store.home(model.entry))
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                if !running { session.releaseModel(on: model.engine) }
+            }
             .onDisappear {
+                reader.stop()
                 job?.cancel()
                 recorder.cancel()
                 session.releaseModel(on: model.engine)
@@ -132,14 +179,14 @@ struct OmniView: View {
         }
     }
 
-    private var answerText: Text {
+    private var formattedAnswer: AttributedString {
         // Keep the streaming path cheap. Render inline emphasis once the answer is complete.
         guard !running, var content = try? AttributedString(markdown: answer,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
-            return Text(verbatim: answer)
+            return AttributedString(answer)
         }
         content.link = nil
-        return Text(content)
+        return content
     }
 
     private func suggestion(_ title: String.LocalizationValue, icon: String) -> some View {
@@ -153,7 +200,7 @@ struct OmniView: View {
             HStack {
                 Image(uiImage: preview).resizable().scaledToFit().frame(maxHeight: 128).clipShape(.rect(cornerRadius: 12))
                 Spacer()
-                Button { self.preview = nil; photo = Data() } label: {
+                Button { resetConversation(); self.preview = nil; photo = Data() } label: {
                     Label("Remove photo", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
                 }.disabled(busy)
             }
@@ -162,7 +209,7 @@ struct OmniView: View {
             HStack {
                 Label(String(format: "%.1f s", Double(audio.count) / 64000), systemImage: "waveform")
                 Spacer()
-                Button { audio = Data() } label: {
+                Button { resetConversation(); audio = Data() } label: {
                     Label("Remove audio", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
                 }.disabled(busy)
             }
@@ -176,6 +223,7 @@ struct OmniView: View {
             }.disabled(busy)
             Button { importing = true } label: { Label("Audio file", systemImage: "waveform") }.disabled(busy)
             Button {
+                reader.stop()
                 if recorder.recording { recorder.stop(); return }
                 Task {
                     if let url = await recorder.record(seconds: 30) {
@@ -202,6 +250,7 @@ struct OmniView: View {
 
     private func attachPhoto(_ data: Data) async throws {
         photo = try await media.downsample(data)
+        resetConversation()
         guard let provider = CGDataProvider(data: photo as CFData) else { throw CocoaError(.fileReadCorruptFile) }
         if let image = CGImage(width: 384, height: 384, bitsPerComponent: 8, bitsPerPixel: 32,
             bytesPerRow: 1536, space: CGColorSpaceCreateDeviceRGB(),
@@ -215,12 +264,33 @@ struct OmniView: View {
     private func attachAudio(_ url: URL) async {
         preparing = true
         defer { preparing = false }
-        do { audio = try await media.prepareAudio(url); problem = nil }
+        do { audio = try await media.prepareAudio(url); resetConversation() }
         catch { problem = Failure(error).message }
+    }
+
+    private func resetConversation() {
+        reader.stop()
+        history.removeAll()
+        if question == lastQuestion { question = "" }
+        answer = ""
+        lastQuestion = ""
+        result = nil
+        problem = nil
+    }
+
+    private func followUp(focus: Bool = true) {
+        guard let result else { return }
+        reader.stop()
+        history = Array((history + [[lastQuestion, result.text]]).suffix(2))
+        if question == lastQuestion { question = "" }
+        self.result = nil
+        answer = ""
+        typing = focus
     }
 
     private func ask() {
         guard !busy else { return }
+        reader.stop()
         typing = false
         answer = ""
         result = nil
@@ -229,11 +299,12 @@ struct OmniView: View {
         requestID = id
         let fallback = photo.isEmpty ? word("Transcribe this recording.") : word("Describe the attached content.")
         let query = prompt.isEmpty ? fallback : prompt
+        lastQuestion = query
         job = Task {
             defer { job = nil }
             do {
                 let output = try await session.ask(on: model.engine, folder: model.store.home(model.entry),
-                    question: query, photo: photo, sound: audio, limit: 192) { text in
+                    question: query, history: history, photo: photo, sound: audio, limit: 192) { text in
                     Task { @MainActor in
                         if requestID == id && running { answer = text }
                     }
@@ -259,7 +330,18 @@ struct OmniView: View {
             if CommandLine.arguments.contains("--bench-omni") {
                 try await benchmark()
             } else {
+                let follow = CommandLine.arguments.contains("--smoke-omni-followup")
+                // Use a detail absent from both attachments so a follow-up
+                // cannot answer from the media alone.
+                if follow { question = "Our project is called Meadow. " + question }
                 ask()
+                if follow {
+                    await job?.value
+                    guard result != nil, !Task.isCancelled else { return }
+                    followUp(focus: false)
+                    question = "What project name did I mention? Reply with just the name."
+                    ask()
+                }
             }
         } catch { problem = Failure(error).message }
     }

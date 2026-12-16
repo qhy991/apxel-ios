@@ -2,7 +2,47 @@ import ApxelKit
 import AVFoundation
 import Foundation
 import ImageIO
+import NaturalLanguage
+import Observation
 import os
+
+/// Uses the iOS speech synthesizer, independent of the model and its weights.
+@MainActor @Observable
+final class OmniReader: NSObject, AVSpeechSynthesizerDelegate {
+    private let synth = AVSpeechSynthesizer()
+    private var current: ObjectIdentifier?
+    var speaking: Bool { current != nil }
+
+    func speak(_ text: String) {
+        stop()
+        let utterance = AVSpeechUtterance(string: text)
+        if let language = NLLanguageRecognizer.dominantLanguage(for: text) {
+            utterance.voice = AVSpeechSynthesisVoice(language: language.rawValue)
+        }
+        current = ObjectIdentifier(utterance)
+        synth.delegate = self
+        synth.speak(utterance)
+    }
+
+    func stop() {
+        current = nil
+        synth.stopSpeaking(at: .immediate)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        finished(ObjectIdentifier(utterance))
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        finished(ObjectIdentifier(utterance))
+    }
+
+    private nonisolated func finished(_ id: ObjectIdentifier) {
+        Task { @MainActor [weak self] in
+            if self?.current == id { self?.current = nil }
+        }
+    }
+}
 
 struct OmniAnswer: Sendable {
     let text: String
@@ -93,6 +133,22 @@ final class OmniSession: @unchecked Sendable {
     private var pointer: OpaquePointer?
     #endif
 
+    // Open on the same serial queue as ask and free. If preparation fails
+    // the next explicit question retries and reports the normal load error.
+    func prepare(on engine: ApxEngine, folder: URL) {
+        #if APXEL_ENGINE
+        guard let file = ModelManifest.lfm3Omni.file(.weights) else { return }
+        (engine as? ApxEngineThread)?.onEngineThread { [self] in
+            guard pointer == nil else { return }
+            pointer = apx_omni_create()
+            if apx_omni_prepare(pointer, folder.appendingPathComponent(file.path).path) != 0 {
+                apx_omni_free(pointer)
+                pointer = nil
+            }
+        }
+        #endif
+    }
+
     func releaseModel(on engine: ApxEngine) {
         #if APXEL_ENGINE
         (engine as? ApxEngineThread)?.onEngineThread { [self] in
@@ -102,7 +158,7 @@ final class OmniSession: @unchecked Sendable {
         #endif
     }
 
-    func ask(on engine: ApxEngine, folder: URL, question: String, photo: Data, sound: Data, limit: Int,
+    func ask(on engine: ApxEngine, folder: URL, question: String, history: [[String]], photo: Data, sound: Data, limit: Int,
              publish: @escaping @Sendable (String) -> Void) async throws -> OmniAnswer {
         #if APXEL_ENGINE
         guard let engine = engine as? ApxEngineThread else { throw EngineError.unavailable }
@@ -111,7 +167,7 @@ final class OmniSession: @unchecked Sendable {
             try await withCheckedThrowingContinuation { continuation in
                 engine.onEngineThread { [self] in
                     continuation.resume(with: Result {
-                        try run(folder: folder, question: question, photo: photo,
+                        try run(folder: folder, question: question, history: history, photo: photo,
                                 sound: sound, limit: limit, stream: stream)
                     })
                 }
@@ -125,7 +181,7 @@ final class OmniSession: @unchecked Sendable {
     }
 
     #if APXEL_ENGINE
-    private func run(folder: URL, question: String, photo: Data, sound: Data,
+    private func run(folder: URL, question: String, history: [[String]], photo: Data, sound: Data,
                      limit: Int, stream: OmniStream) throws -> OmniAnswer {
         guard !stream.cancelled.withLock({ $0 }) else { throw CancellationError() }
         let entry = ModelManifest.lfm3Omni
@@ -133,10 +189,11 @@ final class OmniSession: @unchecked Sendable {
             throw EngineError.notOpen
         }
         if pointer == nil { pointer = apx_omni_create() }
+        let context = String(decoding: try JSONEncoder().encode(history), as: UTF8.self)
         let code = photo.withUnsafeBytes { picture in
             sound.withUnsafeBytes { audio in
-                apx_omni_ask(pointer, folder.appendingPathComponent(weights.path).path,
-                             folder.appendingPathComponent(projector.path).path, question,
+                apx_omni_ask_with_history(pointer, folder.appendingPathComponent(weights.path).path,
+                             folder.appendingPathComponent(projector.path).path, question, context,
                              picture.bindMemory(to: UInt8.self).baseAddress, photo.count,
                              audio.bindMemory(to: UInt8.self).baseAddress, sound.count,
                              Int32(limit), { piece, n, raw in

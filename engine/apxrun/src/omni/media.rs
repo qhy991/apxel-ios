@@ -2,7 +2,7 @@ use super::network::{Cache, Network, Tower};
 use apxinf_core::{Error, Result};
 use apxinf_mlx::{
     Array as A,
-    MlxDType::{BF16, F32},
+    MlxDType::{BF16, F32, U8},
 };
 
 fn scalar(x: &A, value: f32) -> Result<A> {
@@ -59,11 +59,14 @@ impl Network {
         if rgba.len() != 384 * 384 * 4 {
             return Err(Error::Contract("expected RGBA 384"));
         }
-        let pixels: Vec<_> = rgba
-            .chunks_exact(4)
-            .flat_map(|p| p[..3].iter().map(|&v| v as f32 / 127.5 - 1.))
-            .collect();
-        let x = A::from_f32(&self.stream, &[1, 384, 384, 3], &pixels)?.cast(BF16)?;
+        // Upload 4 bytes per pixel. Keep expansion and normalization on Metal.
+        let pixels = A::from_bytes(&self.stream, &[1, 384, 384, 4], U8, rgba)?
+            .slice_axis(3, 0, 3)?
+            .cast(F32)?;
+        let x = pixels
+            .div(&scalar(&pixels, 127.5)?)?
+            .sub(&scalar(&pixels, 1.)?)?
+            .cast(BF16)?;
         let w = self
             .tensor("v.patch_embd")?
             .add(self.tensor("v.patch_embd.weight.1")?)?
@@ -81,30 +84,77 @@ impl Network {
         if pcm.len() % 4 != 0 || pcm.is_empty() || pcm.len() > 480800 * 4 {
             return Err(Error::Contract("invalid audio size"));
         }
-        let mut samples: Vec<_> = pcm
+        if !pcm
             .chunks_exact(4)
-            .map(|s| f32::from_le_bytes(s.try_into().unwrap()))
-            .collect();
-        if !samples.iter().all(|v| v.is_finite()) {
+            .all(|v| f32::from_le_bytes(v.try_into().unwrap()).is_finite())
+        {
             return Err(Error::Contract("invalid audio"));
         }
-        let n = 1 + samples.len().saturating_sub(400).div_ceil(160);
-        samples.resize((n - 1) * 160 + 400, 0.);
+        let count = pcm.len() / 4;
+        let n = 1 + count.saturating_sub(400).div_ceil(160);
+        let total = (n - 1) * 160 + 400;
+        let samples = A::from_bytes(&self.stream, &[count], F32, pcm)?;
+        let padded = if count == total {
+            samples
+        } else {
+            samples.pad(&[0], &[total - count])?
+        };
+        // Overlapping windows reference a single PCM buffer, including the
+        // right padding required by the last frame.
         let window: Vec<_> = (0..400)
             .map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / 400.).cos())
             .collect();
-        let mut frames = Vec::with_capacity(n * 400);
-        for chunk in samples.windows(400).step_by(160) {
-            frames.extend(chunk.iter().zip(&window).map(|(x, w)| x * w))
-        }
-        let power = A::from_f32(&self.stream, &[n, 400], &frames)?.rfft_power()?;
+        let frames = padded
+            .as_strided(&[n, 400], &[160, 1], 0)?
+            .mul(&A::from_f32(&self.stream, &[400], &window)?)?;
+        let power = frames.rfft_power()?;
         let mel = power.matmul(&A::from_f32(&self.stream, &[201, 128], &mel_filters())?)?;
         let x = mel
             .log10()?
             .maximum(&scalar(&mel, -12.)?)?
             .add(&scalar(&mel, 4.)?)?
             .mul(&scalar(&mel, 0.25)?)?;
-        let mut x = x.transpose(&[1, 0])?.reshape(&[1, 128, n, 1])?;
+        let grid = x.transpose(&[1, 0])?.reshape(&[1, 128, n, 1])?;
+        let x = self.downsample_chunks(&grid, active)?;
+        let x = self
+            .linear(&x, "a.pre_encode.out")?
+            .add(self.tensor("a.pre_encode.out.bias")?)?;
+        self.project(
+            &self.run(x, Tower::Audio, &mut Cache::default(), active)?,
+            false,
+        )
+    }
+    fn downsample_chunks(&self, grid: &A, active: &dyn Fn() -> bool) -> Result<A> {
+        let n = grid.shape()[2];
+        // Three 3x3, stride-2 convolutions give a 15-frame receptive
+        // field. Overlap chunks by a whole stride (8) to preserve alignment.
+        // Only downsampling is chunked. Attention still sees the whole clip.
+        const CHUNK: usize = 512;
+        let mut pieces = Vec::new();
+        for start in (0..n).step_by(CHUNK) {
+            if !active() {
+                return Err(Error::Contract("cancelled"));
+            }
+            let stop = (start + CHUNK).min(n);
+            let left = start.saturating_sub(8);
+            let right = (stop + 8).min(n);
+            let part = self.downsample(grid.slice_axis(2, left, right)?)?;
+            let from = (start - left) / 8;
+            let piece = part.slice_axis(0, from, from + (stop - start).div_ceil(8))?;
+            if n > CHUNK {
+                piece.eval()?;
+            }
+            pieces.push(piece);
+        }
+        let x = if pieces.len() == 1 {
+            pieces.pop().unwrap()
+        } else {
+            A::concat(&pieces.iter().collect::<Vec<_>>(), 0)?
+        };
+        Ok(x)
+    }
+    fn downsample(&self, mut x: A) -> Result<A> {
+        let n = x.shape()[2];
         for (i, stride, groups) in [(0, 2, 1), (2, 2, 256), (3, 1, 1), (5, 2, 256), (6, 1, 1)] {
             let k = format!("a.conv1d.{i}");
             let w = self.tensor(&k)?.transpose(&[0, 2, 3, 1])?.cast(F32)?;
@@ -119,12 +169,38 @@ impl Network {
             .transpose(&[0, 2, 3, 1])?
             .reshape(&[n.div_ceil(8), 4096])?
             .cast(BF16)?;
-        let x = self
-            .linear(&x, "a.pre_encode.out")?
-            .add(self.tensor("a.pre_encode.out.bias")?)?;
-        self.project(
-            &self.run(x, Tower::Audio, &mut Cache::default(), active)?,
-            false,
-        )
+        Ok(x)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires Apple GPU and APX_OMNI_DIR"]
+    fn chunk_boundaries_match_whole_clip() -> Result<()> {
+        let folder = std::path::PathBuf::from(std::env::var_os("APX_OMNI_DIR").unwrap());
+        let mut net = Network::new()?;
+        net.load(&folder.join("mmproj-LFM3-Omni-2B-Q4_K_M.gguf"), true)?;
+        for n in [511, 512, 513, 1025, 2999] {
+            let grid = A::from_f32(
+                &net.stream,
+                &[1, 128, n, 1],
+                &(0..128 * n)
+                    .map(|i| ((i * 317) % 197) as f32 / 90. - 1.)
+                    .collect::<Vec<_>>(),
+            )?;
+            let expected = net.downsample(grid.clone())?.to_f32_vec()?;
+            let actual = net.downsample_chunks(&grid, &|| true)?.to_f32_vec()?;
+            assert_eq!(actual.len(), expected.len());
+            let max_diff = actual
+                .iter()
+                .zip(&expected)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0_f32, f32::max);
+            assert_eq!(max_diff, 0., "n={n}");
+        }
+        Ok(())
     }
 }

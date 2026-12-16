@@ -16,19 +16,45 @@ pub(super) struct Network {
     matrices: HashMap<String, QMatrix>,
     dense: HashMap<String, A>,
     conv: CausalDepthwiseConv,
-    text_rope: HalfSplitRope,
+    text_qk: super::fused::QkRope,
     audio_rope: HalfSplitRope,
     vision_rope: MropeHalfSplitRope,
 }
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct State {
     history: Option<A>,
     kv: Option<(A, A)>,
 }
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Cache {
     layers: [State; 24],
     offset: usize,
+    capacity: usize,
+}
+
+impl Cache {
+    pub fn reserve(&mut self, prompt_rows: usize, limit: usize) {
+        self.capacity = self.offset + prompt_rows + limit;
+    }
+
+    // Only called after the first, full prefill. The snapshot ends before any
+    // question text. MLX slices share storage and updates return new arrays.
+    pub fn prefix(&self, end: usize) -> Result<Self> {
+        if end == 0 || end >= self.offset {
+            return Err(Error::Contract("invalid Omni media boundary"));
+        }
+        let mut snapshot = Self::default();
+        snapshot.offset = end;
+        for (layer, dst) in self.layers.iter().zip(&mut snapshot.layers) {
+            if let Some((k, v)) = &layer.kv {
+                dst.kv = Some((k.slice_axis(2, 0, end)?, v.slice_axis(2, 0, end)?));
+            }
+            if let Some(bx) = &layer.history {
+                dst.history = Some(bx.slice_axis(0, end.saturating_sub(6), end)?);
+            }
+        }
+        Ok(snapshot)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -45,6 +71,10 @@ struct Positions {
     local_freq: Option<A>,
     selector: Option<A>,
     mask: Option<A>,
+    causal: Option<A>,
+    base: usize,
+    capacity: usize,
+    index: Option<A>,
 }
 impl Network {
     pub fn new() -> Result<Self> {
@@ -52,7 +82,7 @@ impl Network {
         Ok(Self {
             quant: KQuantKernels::new(&stream)?,
             conv: CausalDepthwiseConv::new(&stream)?,
-            text_rope: HalfSplitRope::new(&stream, 128)?,
+            text_qk: super::fused::QkRope::new(&stream)?,
             audio_rope: HalfSplitRope::new(&stream, 96)?,
             vision_rope: MropeHalfSplitRope::new(&stream, 64)?,
             stream,
@@ -168,6 +198,10 @@ impl Network {
                 selector: Some(A::from_i32(s, &[32], &[[0; 16], [1; 16]].concat())?),
                 local_freq: None,
                 mask: None,
+                causal: None,
+                base: 0,
+                capacity: 0,
+                index: None,
             });
         }
         let ids = A::from_i32(
@@ -176,19 +210,32 @@ impl Network {
             &(base as i32..(base + n) as i32).collect::<Vec<_>>(),
         )?;
         let window = if tower == Audio { 32 } else { 256 };
-        let mask = if n > window {
-            let values = (0..n * n)
+        // A resumed prompt has n query rows but base+n keys. Row zero
+        // can see every media token and its own key, never a future question token.
+        let end = base + n;
+        let band = |width: usize| {
+            let values = (0..n * end)
                 .map(|i| {
-                    if i % n > i / n || i % n + window <= i / n {
-                        -1e9
+                    let query = base + i / end;
+                    let key = i % end;
+                    if key > query || key + width <= query {
+                        f32::NEG_INFINITY
                     } else {
                         0.
                     }
                 })
                 .collect::<Vec<_>>();
-            Some(A::from_f32(s, &[n, n], &values)?.cast(BF16)?)
+            A::from_f32(s, &[n, end], &values)?.cast(BF16)
+        };
+        let causal = if n > 1 && base > 0 {
+            Some(band(end)?)
         } else {
             None
+        };
+        let mask = if n > 1 && end > window {
+            Some(band(window)?)
+        } else {
+            causal.clone()
         };
         let (freq, local_freq) = if tower == Audio {
             (freq(48, 1e6, 48)?, None)
@@ -201,6 +248,10 @@ impl Network {
             local_freq,
             selector: None,
             mask,
+            causal,
+            base,
+            capacity: 0,
+            index: None,
         })
     }
 
@@ -219,50 +270,69 @@ impl Network {
             Audio => (8, 4, 96),
         };
         let n = x.shape()[0];
-        let projection = |suffix: &str, heads: usize| {
-            self.linear(x, &format!("{b}.attn_{suffix}"))?
-                .reshape(&[1, n, heads, d])?
-                .transpose(&[0, 2, 1, 3])
-        };
-        let rotate = |suffix: &str, heads: usize| {
-            let y = self.norm(
-                &projection(suffix, heads)?,
-                &format!("{b}.attn_{suffix}_norm"),
-            )?;
-            match tower {
-                Text => self.text_rope.call(
-                    &y,
-                    &pos.ids,
-                    if local {
-                        pos.local_freq.as_ref().unwrap()
-                    } else {
-                        &pos.freq
-                    },
-                ),
-                Audio => self.audio_rope.call(&y, &pos.ids, &pos.freq),
-                Vision => {
+        let project = |suffix: &str| self.linear(x, &format!("{b}.attn_{suffix}"));
+        let layout = |a: A, heads: usize| a.reshape(&[1, n, heads, d])?.transpose(&[0, 2, 1, 3]);
+        let q = project("q")?;
+        let k = project("k")?;
+        let qw = self.tensor(&format!("{b}.attn_q_norm"))?;
+        let kw = self.tensor(&format!("{b}.attn_k_norm"))?;
+        let (q, mut k) = if tower == Text {
+            let freq = if local {
+                pos.local_freq.as_ref().unwrap()
+            } else {
+                &pos.freq
+            };
+            self.text_qk.apply(&q, &k, qw, kw, &pos.ids, freq)?
+        } else {
+            let rotate = |a: A, w: &A, heads: usize| {
+                let y = layout(a, heads)?.fast_rms_norm(w, 1e-5)?;
+                if tower == Audio {
+                    self.audio_rope.call(&y, &pos.ids, &pos.freq)
+                } else {
                     self.vision_rope
                         .call(&y, &pos.ids, &pos.freq, pos.selector.as_ref().unwrap())
                 }
-            }
+            };
+            (rotate(q, qw, h)?, rotate(k, kw, kv)?)
         };
-        let q = rotate("q", h)?;
-        let mut k = rotate("k", kv)?;
-        let mut v = projection("v", kv)?;
-        if let Some((pk, pv)) = state.kv.take() {
-            k = A::concat(&[&pk, &k], 2)?;
-            v = A::concat(&[&pv, &v], 2)?;
-        }
+        let mut v = layout(project("v")?, kv)?;
         if tower == Text {
-            // Keep only the previous 255 keys for the next 256-wide query.
-            let end = k.shape()[2];
-            let start = if local { end.saturating_sub(255) } else { 0 };
-            state.kv = Some((k.slice_axis(2, start, end)?, v.slice_axis(2, start, end)?));
+            let end = pos.base + n;
+            let start = if local && n == 1 {
+                end.saturating_sub(256)
+            } else {
+                0
+            };
+            let append = |prev: Option<&A>, rows: &A| -> Result<A> {
+                if let (Some(buf), Some(index)) = (prev, &pos.index) {
+                    if buf.shape()[2] >= end {
+                        // MLX can donate an unaliased buffer. A shared media
+                        // snapshot has only base rows and never takes this branch.
+                        return buf.slice_update(rows, index, &[2]);
+                    }
+                }
+                let joined = if let Some(buf) = prev {
+                    A::concat(&[&buf.slice_axis(2, 0, pos.base)?, rows], 2)?
+                } else {
+                    rows.clone()
+                };
+                if pos.capacity > end {
+                    joined.pad(&[0; 4], &[0, 0, pos.capacity - end, 0])
+                } else {
+                    Ok(joined)
+                }
+            };
+            let prev = state.kv.take();
+            let keys = append(prev.as_ref().map(|pair| &pair.0), &k)?;
+            let values = append(prev.as_ref().map(|pair| &pair.1), &v)?;
+            k = keys.slice_axis(2, start, end)?;
+            v = values.slice_axis(2, start, end)?;
+            state.kv = Some((keys, values));
         }
         let mask = if local || tower == Audio {
             pos.mask.as_ref()
         } else {
-            None
+            pos.causal.as_ref()
         };
         let mut y = q
             .sdpa(
@@ -308,12 +378,14 @@ impl Network {
                 .reshape(&[n, d])?
         } else {
             if let Some(prev) = state.history.take() {
-                bx = A::concat(&[&prev, &bx], 0)?
+                let end = prev.shape()[0];
+                let history = prev.slice_axis(0, end.saturating_sub(w.shape()[1] - 1), end)?;
+                bx = A::concat(&[&history, &bx], 0)?
             }
             let len = bx.shape()[0];
             let taps = w.shape()[1];
             if tower == Text {
-                state.history = Some(bx.slice_axis(0, len.saturating_sub(taps - 1), len)?)
+                state.history = Some(bx.clone())
             }
             self.conv
                 .call(&bx.reshape(&[1, len, d])?, &w.reshape(&[d, taps, 1])?)?
@@ -338,7 +410,13 @@ impl Network {
             Audio => ("a.", 17),
         };
         let n = x.shape()[0];
-        let pos = self.positions(tower, n, cache.offset)?;
+        let mut pos = self.positions(tower, n, cache.offset)?;
+        if tower == Text {
+            pos.capacity = cache.capacity;
+            if n == 1 {
+                pos.index = Some(pos.ids.reshape(&[1])?);
+            }
+        }
         for i in 0..layers {
             let b = format!("{prefix}blk.{i}");
             let state = &mut cache.layers[i];
