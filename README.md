@@ -17,7 +17,7 @@ Apxel is an iPhone personal assistant built on **[ApxInf](https://github.com/inf
 
 Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once and use it offline. Alongside multimodal questions, you can chat, synthesize speech, transcribe recordings and classify text. The screenshots above show the simulator UI.
 
-[Model selection, streaming and inference measurements (Chinese)](docs/inference.zh-CN.md)
+[Model selection, streaming and inference measurements (Chinese)](docs/inference.zh-CN.md) · [Vision and Whisper ANE experiments and iPhone power profiling (Chinese)](docs/ane.zh-CN.md)
 
 ## Choose an assistant model
 

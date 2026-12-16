@@ -9,26 +9,68 @@ struct ApxelApp: App {
         UNUserNotificationCenter.current().delegate = MonthlyReports.shared
     }
 
+    @State private var showingOCRBenchmark = CommandLine.arguments.contains("--bench-ocr")
+
     #if DEBUG
     @State private var showingCheck = true
     #endif
 
     var body: some Scene {
         WindowGroup {
-            #if DEBUG
-            if showingCheck, let index = CommandLine.arguments.firstIndex(of: "--assistant-check"),
-               CommandLine.arguments.indices.contains(index + 1),
-               LaunchName.isValid(CommandLine.arguments[index + 1]) {
-                AssistantCheck(name: CommandLine.arguments[index + 1]) { showingCheck = false }
+            if showingOCRBenchmark {
+                OCRBenchmarkView { showingOCRBenchmark = false }
             } else {
+                #if DEBUG
+                if showingCheck, let index = CommandLine.arguments.firstIndex(of: "--assistant-check"),
+                   CommandLine.arguments.indices.contains(index + 1),
+                   LaunchName.isValid(CommandLine.arguments[index + 1]) {
+                    AssistantCheck(name: CommandLine.arguments[index + 1]) { showingCheck = false }
+                } else {
+                    RootView().tint(.apxel)
+                }
+                #else
                 RootView().tint(.apxel)
+                #endif
             }
-            #else
-            RootView().tint(.apxel)
-            #endif
         }
         .backgroundTask(.appRefresh(ExpenseTracker.refreshID)) {
             await ExpenseTracker.shared.refresh(background: true)
+        }
+    }
+}
+
+/// Launch-only workload for Instruments. A separate root keeps the real inbox,
+/// model store and photo library out of the measurement.
+private struct OCRBenchmarkView: View {
+    let exit: () -> Void
+    @State private var result = ""
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text(verbatim: "Vision OCR · " + VisionOCR.Policy.current.rawValue).font(.title2.bold())
+            if result.isEmpty {
+                ProgressView()
+            } else {
+                Text(verbatim: result).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+            }
+            Button("Done", action: exit).buttonStyle(.borderedProminent)
+        }
+        .padding()
+        .task(id: phase) {
+            guard phase == .active, result.isEmpty else { return }
+            do {
+                let sustained = CommandLine.arguments.contains("--ocr-sustained")
+                let report = try await OCRBenchmark().run(.current, sustained: sustained)
+                try Task.checkCancellation()
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                result = String(decoding: try encoder.encode(report), as: UTF8.self)
+                try Data(result.utf8).write(to: URL.cachesDirectory.appendingPathComponent("ocr-" + report.policy + ".json"),
+                                            options: .atomic)
+            } catch {
+                if !Task.isCancelled { result = error.localizedDescription }
+            }
         }
     }
 }

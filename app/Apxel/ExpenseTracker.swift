@@ -40,14 +40,10 @@ private actor ReceiptScanner {
             image = result?.cgImage
         }
         guard let image else { return nil }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["zh-Hans", "en-US"]
-        request.usesLanguageCorrection = true
-        request.customWords = ["支付成功", "实付金额", "付款成功", "交易单号", "收款方"]
+        let request = VisionOCR.receipt()
         let handler = VNImageRequestHandler(cgImage: image)
         func recognize() throws -> [(CGRect, VNRecognizedText)] {
-            try handler.perform([request])
+            try VisionOCR.perform(request, on: handler)
             return (request.results ?? []).compactMap { observation -> (CGRect, VNRecognizedText)? in
                 guard let candidate = observation.topCandidates(1).first else { return nil }
                 return (observation.boundingBox, candidate)
@@ -71,7 +67,7 @@ private actor ReceiptScanner {
                 heading.recognitionLevel = .accurate
                 heading.recognitionLanguages = ["zh-Hans"]
                 heading.usesLanguageCorrection = false
-                try? VNImageRequestHandler(cgImage: enlarged).perform([heading])
+                _ = try? VisionOCR.perform(heading, on: VNImageRequestHandler(cgImage: enlarged))
                 for result in heading.results ?? [] {
                     guard let candidate = result.topCandidates(1).first,
                           candidate.string.range(of: #"支付|付款|成功|交易|退款|失败"#, options: .regularExpression) != nil,
@@ -111,7 +107,7 @@ private actor ReceiptScanner {
         }
         numbers.recognitionLanguages = inlineAmount ? ["zh-Hans", "en-US"] : ["en-US"]
         numbers.usesLanguageCorrection = false
-        try handler.perform([numbers])
+        try VisionOCR.perform(numbers, on: handler)
         let checked = rows.map { box, candidate in
             let verified = numbers.results?.contains { other in
                 let overlap = box.intersection(other.boundingBox)
@@ -140,6 +136,9 @@ private actor ReceiptScanner {
 
     private func review(_ pixels: Data, folder: URL) async throws -> String {
         try Task.checkCancellation()
+        let log = OSSignposter(subsystem: "org.apxel.inference", category: "Assistant")
+        let interval = log.beginInterval("Receipt visual review", id: log.makeSignpostID())
+        defer { log.endInterval("Receipt visual review", interval) }
         let answer = try await omni.ask(on: engine, folder: folder,
             question: "这是付款截图。仅当付款成功且未退款时输出实际支付的人民币金额，保留两位小数，不要货币符号。待付款、失败、退款或无法确认时只输出 NONE。不要解释。",
             history: [], photo: pixels, sound: Data(), limit: 24, publish: { _ in })

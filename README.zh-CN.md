@@ -17,7 +17,7 @@ Apxel 是一款基于 **[ApxInf](https://github.com/infinigence/ApxInf)** 构建
 
 Apxel 是一款用 SwiftUI 开发的本地推理应用，支持 iOS 17.4 及以上版本。按需下载模型后，可以离线进行多模态问答、对话、语音合成、转写和文本分类。上图来自模拟器。
 
-[查看模型选择、长回复、转写和分类实测](docs/inference.zh-CN.md)
+[查看模型选择、长回复、转写和分类实测](docs/inference.zh-CN.md) · [ANE 实验与 iPhone 耗电测量指南](docs/ane.zh-CN.md)
 
 ## 选择助手模型
 

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 public enum AssistantWork: Sendable, Equatable {
     case planning, conversation, mail, mailTasks, transcription
@@ -51,6 +52,7 @@ public final class AssistantScheduler {
     private var planner: String?
     private var discardAfterRun = false
     private var epoch = 0
+    private let signposter = OSSignposter(subsystem: "org.apxel.inference", category: "Assistant")
 
     public init(engine: ApxEngine) { self.engine = engine }
 
@@ -137,6 +139,9 @@ public final class AssistantScheduler {
             current = next
         }
         guard let current, current.isPlaced else { throw EngineError.notOpen }
+        let interval = signposter.beginInterval("Assistant inference", id: signposter.makeSignpostID(),
+                                                "\(String(describing: job), privacy: .public) \(entry.id, privacy: .public)")
+        defer { signposter.endInterval("Assistant inference", interval) }
         let started = ProcessInfo.processInfo.systemUptime
         let ticket = epoch
         work = job
