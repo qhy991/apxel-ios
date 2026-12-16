@@ -585,8 +585,14 @@ struct AssistantView: View {
             do {
                 let text = try await media.readAudio(file, engine: scheduler.engine, store: model.store, entry: model.entry)
                 try Task.checkCancellation()
-                command = voice.finish(text, active: phase == .active)
-                if command == nil { message = word("No speech detected. Try again closer to the microphone.") }
+                switch voice.resolve(text, active: phase == .active) {
+                case .send(let value): command = value
+                case .discard: message = word("No speech detected. Try again closer to the microphone.")
+                case .review(let value):
+                    input = value
+                    keyboardMode = true
+                    message = word("Speech may have repeated. Check the text before sending.")
+                }
             } catch {
                 if !Task.isCancelled { message = describe(Failure(error)) }
             }

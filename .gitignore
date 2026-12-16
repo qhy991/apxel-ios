@@ -17,3 +17,6 @@ target/
 *.mlpackage/
 *.mlmodelc/
 *.mlmodel
+*.f16
+*.npy
+__pycache__/

@@ -50,4 +50,28 @@ struct VoiceCommandTests {
             #expect(hold.phase == .idle)
         }
     }
+
+    @Test func loopingTranscriptsStayEditableAndAreNeverAutoSubmitted() {
+        for text in ["取消明晚8点的提醒取消明晚8点的提醒",
+                     String(repeating: "帮我找一个下周四下午能用的半小时", count: 5) + "帮我",
+                     "Do not send this email. DO NOT SEND THIS EMAIL!"] {
+            var hold = VoiceCommand()
+            hold.begin()
+            _ = hold.release(recording: true, active: true)
+            #expect(hold.resolve(text, active: true) == .review(text))
+            #expect(hold.resolve(text, active: true) == .discard)
+            hold.begin()
+            _ = hold.release(recording: true, active: true)
+            #expect(hold.finish(text, active: true) == nil)
+        }
+    }
+
+    @Test func differentTimesOrAmountsCanStillSend() {
+        for text in ["帮我记一笔26元，帮我记一笔27元", "明天上午三点，明天上午四点", "别发邮件，只起草一份回复"] {
+            var hold = VoiceCommand()
+            hold.begin()
+            _ = hold.release(recording: true, active: true)
+            #expect(hold.resolve(text, active: true) == .send(text))
+        }
+    }
 }

@@ -7470,6 +7470,17 @@
         }
       }
     },
+    "Speech may have repeated. Check the text before sending.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音识别可能出现重复，请核对后再发送。"
+          }
+        }
+      }
+    },
     "Slide up to cancel · 30s max": {
       "extractionState": "manual",
       "localizations": {

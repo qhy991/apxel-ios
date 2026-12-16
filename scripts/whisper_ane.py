@@ -12,20 +12,27 @@ from coremltools.models.compute_plan import MLComputePlan
 from safetensors import safe_open
 
 
-def linear(checkpoint, name):
+def affine(checkpoint, name, block):
     """MLX affine Q4, eight low-to-high nibbles per uint32, groups of 64."""
-    key = "encoder.blocks.0." + name
-    packed, scale, bias, offset = [
+    key = f"encoder.blocks.{block}." + name
+    packed, scale, bias = [
         checkpoint.get_tensor(key + "." + suffix)
-        for suffix in ("weight", "scales", "biases", "bias")
+        for suffix in ("weight", "scales", "biases")
     ]
+    offset = None if name == "attn.key" else checkpoint.get_tensor(key + ".bias")
     if (packed.dtype != np.uint32 or len(packed.shape) != 2 or packed.shape[1] % 8
-            or scale.shape != (len(offset), packed.shape[1] // 8) or bias.shape != scale.shape):
+            or scale.shape != (packed.shape[0], packed.shape[1] // 8) or bias.shape != scale.shape
+            or (offset is not None and offset.shape != (packed.shape[0],))):
         raise ValueError("Expected MLX affine 4-bit weights with group size 64")
     q = ((packed[..., None] >> np.arange(0, 32, 4, dtype=np.uint32)) & 15)
+    return q.reshape(len(packed), -1).astype(np.uint8), scale, bias, offset
+
+
+def linear(checkpoint, name):
+    q, scale, bias, offset = affine(checkpoint, name, 0)
     grouped = q.astype(np.float32).reshape(*scale.shape, 64)
     weight = grouped * scale[..., None] + bias[..., None]
-    return weight.astype(np.float16).reshape(len(offset), -1, 1, 1), offset
+    return weight.astype(np.float16).reshape(*q.shape, 1, 1), offset
 
 
 def convert(path):

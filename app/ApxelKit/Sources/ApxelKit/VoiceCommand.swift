@@ -27,11 +27,39 @@ public struct VoiceCommand: Equatable, Sendable {
 
     public mutating func cancel() { phase = .idle }
 
+    public enum Result: Equatable, Sendable {
+        case discard, send(String), review(String)
+    }
+
     public mutating func finish(_ transcript: String, active: Bool) -> String? {
-        guard phase == .transcribing else { return nil }
+        if case let .send(text) = resolve(transcript, active: active) { return text }
+        return nil
+    }
+
+    public mutating func resolve(_ transcript: String, active: Bool) -> Result {
+        guard phase == .transcribing else { return .discard }
         phase = .idle
         let value = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard active, !value.isEmpty else { return nil }
-        return value
+        guard active, !value.isEmpty else { return .discard }
+        return Self.looksRepeated(value) ? .review(value) : .send(value)
+    }
+
+    // Repeated speech may be intentional. Preserve the original for editing
+    // instead of collapsing a potentially different time, amount or negation.
+    private static func looksRepeated(_ text: String) -> Bool {
+        guard text.utf8.count <= 4096 else { return true }
+        let characters = text.lowercased().filter { $0.isLetter || $0.isNumber }
+        let count = characters.count
+        guard count >= 12 else { return false }
+        let chars = Array(characters)
+        for width in 6...min(128, count / 2) {
+            // Catch both a doubled command and a runaway loop with a partial last turn.
+            guard chars[0..<width].elementsEqual(chars[width..<(2 * width)]) else { continue }
+            if count == 2 * width || (count >= 3 * width &&
+                chars[0..<width].elementsEqual(chars[(2 * width)..<(3 * width)])) {
+                return true
+            }
+        }
+        return false
     }
 }

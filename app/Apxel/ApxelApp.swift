@@ -9,7 +9,8 @@ struct ApxelApp: App {
         UNUserNotificationCenter.current().delegate = MonthlyReports.shared
     }
 
-    @State private var showingOCRBenchmark = CommandLine.arguments.contains("--bench-ocr")
+    @State private var showingBenchmark = CommandLine.arguments.contains("--bench-ocr") ||
+        CommandLine.arguments.contains("--bench-whisper-encoder")
 
     #if DEBUG
     @State private var showingCheck = true
@@ -17,8 +18,8 @@ struct ApxelApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if showingOCRBenchmark {
-                OCRBenchmarkView { showingOCRBenchmark = false }
+            if showingBenchmark {
+                InferenceBenchmarkView { showingBenchmark = false }
             } else {
                 #if DEBUG
                 if showingCheck, let index = CommandLine.arguments.firstIndex(of: "--assistant-check"),
@@ -41,18 +42,27 @@ struct ApxelApp: App {
 
 /// Launch-only workload for Instruments. A separate root keeps the real inbox,
 /// model store and photo library out of the measurement.
-private struct OCRBenchmarkView: View {
+private struct InferenceBenchmarkView: View {
     let exit: () -> Void
+    private let whisper = CommandLine.arguments.contains("--bench-whisper-encoder")
+    private let preferANE = CommandLine.arguments.contains("--whisper-prefer-ane")
+    private var title: String {
+        if whisper { return "Whisper · " + (preferANE ? "Prefer ANE" : "Automatic") }
+        return "Vision OCR · " + VisionOCR.Policy.current.rawValue
+    }
+
     @State private var result = ""
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         VStack(spacing: 24) {
-            Text(verbatim: "Vision OCR · " + VisionOCR.Policy.current.rawValue).font(.title2.bold())
+            Text(verbatim: title).font(.title2.bold())
             if result.isEmpty {
                 ProgressView()
             } else {
-                Text(verbatim: result).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                ScrollView {
+                    Text(verbatim: result).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                }
             }
             Button("Done", action: exit).buttonStyle(.borderedProminent)
         }
@@ -60,14 +70,30 @@ private struct OCRBenchmarkView: View {
         .task(id: phase) {
             guard phase == .active, result.isEmpty else { return }
             do {
-                let sustained = CommandLine.arguments.contains("--ocr-sustained")
-                let report = try await OCRBenchmark().run(.current, sustained: sustained)
-                try Task.checkCancellation()
+                let args = CommandLine.arguments
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-                result = String(decoding: try encoder.encode(report), as: UTF8.self)
-                try Data(result.utf8).write(to: URL.cachesDirectory.appendingPathComponent("ocr-" + report.policy + ".json"),
-                                            options: .atomic)
+                let data: Data
+                let filename: String
+                if whisper {
+                    let folder = URL.cachesDirectory.appendingPathComponent("WhisperBench")
+                    guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("Encoder.mlpackage").path) else {
+                        result = "Missing Library/Caches/WhisperBench/Encoder.mlpackage. See docs/ane.zh-CN.md."
+                        return
+                    }
+                    let report = try await WhisperEncoderBenchmark().run(
+                        folder: folder, preferANE: preferANE, inspect: args.contains("--whisper-plan"),
+                        sustained: args.contains("--whisper-sustained"))
+                    data = try encoder.encode(report)
+                    filename = "whisper-\(report.positions)-\(report.configuration).json"
+                } else {
+                    let report = try await OCRBenchmark().run(.current, sustained: args.contains("--ocr-sustained"))
+                    data = try encoder.encode(report)
+                    filename = "ocr-" + report.policy + ".json"
+                }
+                try Task.checkCancellation()
+                result = String(decoding: data, as: UTF8.self)
+                try data.write(to: URL.cachesDirectory.appendingPathComponent(filename), options: .atomic)
             } catch {
                 if !Task.isCancelled { result = error.localizedDescription }
             }
