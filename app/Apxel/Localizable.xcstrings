@@ -3895,17 +3895,6 @@
         }
       }
     },
-    "Fast photo mode · 256 px": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "快速看图 · 256 像素"
-          }
-        }
-      }
-    },
     "Older messages were left out to fit the context window.": {
       "extractionState": "manual",
       "localizations": {
@@ -4232,6 +4221,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "试试这样说"
+          }
+        }
+      }
+    },
+    "Photo detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片精度"
+          }
+        }
+      }
+    },
+    "Compact · 192 px": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻量 · 192 像素"
+          }
+        }
+      }
+    },
+    "Fast · 256 px": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速 · 256 像素"
+          }
+        }
+      }
+    },
+    "Detailed · 384 px": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高清 · 384 像素"
+          }
+        }
+      }
+    },
+    "Interrupt by speaking": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开口打断"
+          }
+        }
+      }
+    },
+    "The mic stays on during replies. Speak to interrupt, then pause to send. Echo cancellation requires a supported audio route.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答时麦克风保持开启。开口可打断，停顿后自动发送。当前音频设备需要支持回声消除。"
+          }
+        }
+      }
+    },
+    "Voice interruption is unavailable on this audio route. Turn it off and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前音频设备不支持开口打断，请关闭该选项后重试。"
+          }
+        }
+      }
+    },
+    "8-bit media cache": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8 位媒体缓存"
+          }
+        }
+      }
+    },
+    "Saves memory on long attachments. Follow-up answers may vary.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长附件可节省内存，追问结果可能有变化。"
+          }
+        }
+      }
+    },
+    "Omni settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omni 设置"
           }
         }
       }

@@ -41,7 +41,12 @@ impl Network {
         let bias = |k: &str| self.tensor(&format!("{k}.bias"));
         let mut x = x.fast_layer_norm(Some(self.tensor(ln)?), Some(bias(ln)?), eps)?;
         if vision {
-            let side = if x.shape()[0] == 256 { 8 } else { 12 };
+            let side = match x.shape()[0] {
+                144 => 6,
+                256 => 8,
+                576 => 12,
+                _ => return Err(Error::Contract("invalid feature grid")),
+            };
             // Merge each 2x2 raster cell in row-major order.
             x = x
                 .reshape(&[side, 2, side, 2, 1024])?
@@ -58,9 +63,10 @@ impl Network {
     }
     pub fn image(&self, rgba: &[u8], active: &dyn Fn() -> bool) -> Result<A> {
         let side = match rgba.len() {
+            147456 => 192,
             262144 => 256,
             589824 => 384,
-            _ => return Err(Error::Contract("expected RGBA 256 or 384")),
+            _ => return Err(Error::Contract("expected RGBA 192, 256 or 384")),
         };
         // Upload 4 bytes per pixel. Keep expansion and normalization on Metal.
         let pixels = A::from_bytes(&self.stream, &[1, side, side, 4], U8, rgba)?
@@ -214,27 +220,20 @@ impl AudioProgress {
     }
 
     fn encode(&mut self, net: &Network, active: &dyn Fn() -> bool, finish: bool) -> Result<()> {
-        if self.pieces.is_empty() {
-            return Ok(());
-        }
-        if finish {
-            let mut x = join(std::mem::take(&mut self.pieces))?;
-            let count = x.shape()[0];
-            // Keep the same BF16 matmul path as a full clip for a short
-            // last chunk. Causal layers never attend to right padding.
+        // Use identical GEMM and attention shapes for a file and a growing
+        // recording. The final partial block can only pad to the right.
+        for mut part in self.pieces.drain(..) {
+            let count = part.shape()[0];
             if !self.encoded.is_empty() && count <= 16 {
-                x = x.pad(&[0, 0], &[64 - count, 0])?;
+                part = part.pad(&[0, 0], &[CHUNK / 8 - count, 0])?;
             }
-            self.encoded.push(
-                net.audio_block(&x, &mut self.cache, active)?
-                    .slice_axis(0, 0, count)?,
-            );
-        } else {
-            for part in self.pieces.drain(..) {
-                let out = net.audio_block(&part, &mut self.cache, active)?;
+            let out = net
+                .audio_block(&part, &mut self.cache, active)?
+                .slice_axis(0, 0, count)?;
+            if !finish || count == CHUNK / 8 {
                 out.eval()?;
-                self.encoded.push(out);
             }
+            self.encoded.push(out);
         }
         Ok(())
     }
@@ -257,7 +256,7 @@ mod tests {
         let folder = std::path::PathBuf::from(std::env::var_os("APX_OMNI_DIR").unwrap());
         let mut net = Network::new()?;
         net.load(&folder.join("mmproj-LFM3-Omni-2B-Q4_K_M.gguf"), true)?;
-        for n in [511, 512, 513, 1025, 2999] {
+        for n in [511, 512, 513, 521, 1024, 1025, 1152, 1153, 2999] {
             let pcm: Vec<u8> = (0..(n - 1) * 160 + 393)
                 .flat_map(|i| (((i * 317) % 197) as f32 / 90. - 1.).to_le_bytes())
                 .collect();
@@ -278,7 +277,7 @@ mod tests {
                 .map(|(a, b)| (a - b).abs())
                 .fold(0_f32, f32::max);
             assert_eq!(max_diff, 0., "n={n}");
-            if n > 1024 {
+            if n >= 1024 {
                 let mut staged = AudioProgress::default();
                 for stop in (352000..pcm.len()).step_by(327680) {
                     staged.stage(&net, &pcm[..stop], &|| true)?;
@@ -287,6 +286,25 @@ mod tests {
                 let baseline = net
                     .audio(&pcm, &|| true, AudioProgress::default())?
                     .to_f32_vec()?;
+                // Independently guard against drift from the original single
+                // matrix pass when changing both streaming and file paths.
+                let one_pass = net
+                    .audio_block(
+                        &net.downsample(net.mel_grid(&pcm)?)?,
+                        &mut Cache::default(),
+                        &|| true,
+                    )?
+                    .to_f32_vec()?;
+                let energy = one_pass.iter().map(|x| x * x).sum::<f32>();
+                let rms = (baseline
+                    .iter()
+                    .zip(&one_pass)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f32>()
+                    / energy)
+                    .sqrt();
+                eprintln!("single pass vs blocks n={n} relative RMS {rms}");
+                assert!(rms < 0.03);
                 let actual = net.audio(&pcm, &|| true, staged)?.to_f32_vec()?;
                 assert_eq!(actual.len(), baseline.len());
                 let diff = actual
@@ -302,8 +320,8 @@ mod tests {
                     .sum::<f32>()
                     / baseline.iter().map(|b| b * b).sum::<f32>();
                 eprintln!("relative RMS {}", rel.sqrt());
-                // Different Metal GEMM/attention tile sizes round differently in BF16.
-                assert!(diff <= 0.04 && rel.sqrt() < 0.03);
+                assert_eq!(diff, 0., "n={n}");
+                assert_eq!(rel, 0.);
             }
         }
         Ok(())

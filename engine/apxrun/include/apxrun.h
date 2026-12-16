@@ -10,6 +10,8 @@ typedef struct {
     int32_t runs;
     double (*resident_gib)(void);
 } ApxRunOptions;
+// Serialized with inference on the engine thread. Live arrays remain owned.
+void apx_trim_model_cache(void);
 int32_t apxrun_report(const ApxRunOptions * options);
 
 // Streaming chat: one handle holds the model and the conversation across turns,

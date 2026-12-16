@@ -348,3 +348,100 @@ impl FeedForward {
         Ok(y.into_iter().next().unwrap())
     }
 }
+
+// One dispatch for Q, K, V and the per-head gate. Use MetalInfer's shared
+// input GEMV scheduling with ApxInf K-block dots, including the Q6_K V rows.
+const QKVG: &str = r#"
+uint row = thread_position_in_grid.x / 32;
+uint lane = thread_index_in_simdgroup;
+float acc[1] = {0.f};
+for (uint block = lane / 16; block < 8; block += 2) {
+    uint j = lane % 16;
+    float tile[1][16], sums[1] = {0.f};
+    for (uint t = 0; t < 16; t += 4) {
+        uint i = block*256 + j*16 + t;
+        float4 a = float4(x[i],x[i+1],x[i+2],x[i+3]);
+        sums[0] += (a.x+a.y)+(a.z+a.w);
+        for (uint p=0; p<4; ++p) tile[0][t+p]=a[p];
+    }
+    if (row < 2048) kq_dot<KQ_Q4K,1>(qw+(row*8+block)*144,j,tile,sums,acc);
+    else if (row < 2560) kq_dot<KQ_Q4K,1>(kw+((row-2048)*8+block)*144,j,tile,sums,acc);
+    else if (row < 3072) kq_dot<VK,1>(vw+((row-2560)*8+block)*kq_block_bytes<VK>(),j,tile,sums,acc);
+    else kq_dot<KQ_Q4K,1>(gw+((row-3072)*8+block)*144,j,tile,sums,acc);
+}
+T y=T(simd_sum(acc[0]));
+if (lane==0) {
+    if (row<2048) q[row]=y;
+    else if (row<2560) k[row-2048]=y;
+    else if (row<3072) v[row-2560]=y;
+    else gate[row-3072]=y;
+}
+"#;
+
+pub(super) struct Projections(MetalKernel);
+impl Projections {
+    pub fn new(s: &Stream) -> Result<Self> {
+        Ok(Self(MetalKernel::new(
+            s,
+            "apxel_omni_attention_projection",
+            &["x", "qw", "kw", "vw", "gw"],
+            &["q", "k", "v", "gate"],
+            QKVG,
+            include_str!("../../../apxinf/crates/apxinf-mlx/native/kquant.h"),
+        )?))
+    }
+    pub fn apply(
+        &self,
+        x: &Array,
+        weights: [&apxinf_mlx::kquant::QMatrix; 4],
+    ) -> Result<[Array; 4]> {
+        use apxinf_mlx::{kquant::KQuant, MlxDType::U8};
+        let vk = match weights[2].kind {
+            KQuant::Q4K => 12,
+            KQuant::Q6K => 14,
+            _ => return Err(Error::Contract("unsupported V layout")),
+        };
+        let dims = [2048, 512, 512, 16];
+        if x.shape() != [1, 2048]
+            || x.dtype() != BF16
+            || weights.iter().enumerate().any(|(i, w)| {
+                w.out != dims[i]
+                    || w.input != 2048
+                    || (i != 2 && w.kind != KQuant::Q4K)
+                    || w.bytes.dtype() != U8
+                    || w.bytes.shape() != [w.out * w.kind.row_bytes(w.input)]
+            })
+        {
+            return Err(Error::Contract("invalid attention projections"));
+        }
+        let [q, k, v, g] = weights;
+        // SAFETY: 3088 SIMD groups exactly cover the four disjoint row
+        // ranges above. Each group reads eight validated blocks and one input.
+        let outputs = unsafe {
+            self.0.call(
+                &[
+                    x.clone(),
+                    q.bytes.clone(),
+                    k.bytes.clone(),
+                    v.bytes.clone(),
+                    g.bytes.clone(),
+                ],
+                &[
+                    (&[1, 2048], BF16),
+                    (&[1, 512], BF16),
+                    (&[1, 512], BF16),
+                    (&[1, 16], BF16),
+                ],
+                [3088 * 32, 1, 1],
+                [128, 1, 1],
+                &[
+                    ("T", TemplateArg::DType(BF16)),
+                    ("VK", TemplateArg::Int(vk)),
+                ],
+            )?
+        };
+        outputs
+            .try_into()
+            .map_err(|_| Error::Contract("missing attention projection"))
+    }
+}

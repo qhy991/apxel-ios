@@ -40,6 +40,12 @@ pub(crate) fn text(p: *const c_char) -> Result<String, String> {
     Ok(unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
 }
 
+/// Trim unused MLX allocations as the app changes model families.
+#[no_mangle]
+pub extern "C" fn apx_trim_model_cache() {
+    let _ = apxinf_mlx::clear_cache();
+}
+
 /// Where the loader's mapping line went while the model opened, or null when
 /// the open failed before anything was printed.
 #[no_mangle]
@@ -286,7 +292,7 @@ fn generate(model: &mut LoadedModel, prompt: &[u32], tokens: usize, arm: Arm, ou
     // The driver reads this on every request, so the arms can alternate inside
     // one process.
     std::env::set_var("APXINF_MLX_SYNC_DECODE", if arm == Arm::Device { "0" } else { "1" });
-    model.reset();
+    model.reset().map_err(|e| e.to_string())?;
     if arm == Arm::Forward {
         let llm = model.text_mut().map_err(|e| e.to_string())?;
         let logits = llm.prefill(LlmInput::text(prompt)).map_err(|e| e.to_string())?;

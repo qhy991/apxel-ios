@@ -21,11 +21,15 @@ Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once a
 3. Choose a photo and record or import up to 30 seconds of audio. Try asking *Which part of the photo does the speaker describe?* Reuse the attachments for a new question, or tap **Follow up** to carry over up to six recent exchanges. The app indicates when older pairs no longer fit. Expand **Included messages** to review them. Changing attachments resets this history.
 4. Open **Camera** and choose **Use frame** to attach a still. **Describe live** samples the scene and skips similar frames. Enable **Compare successive frames** before starting to compare the last described frame with the current one. No video is saved. Video files and continuous motion tracking are unsupported.
 5. Tap the speaker for the full answer with iOS speech synthesis. **Omni voice preview** uses the existing model to synthesize up to 80 characters or six seconds from the start of an English or Chinese answer. This experimental preview may change words. Qwen3-TTS remains available in the separate Speech tab.
-6. Tap the waveform at the top left, choose English or Chinese and tap **Start voice chat**. Pause for about a second or tap **Send now**. The mic reopens after the short spoken reply. Tap **Interrupt and speak** to return to listening or **End** to stop. Eight seconds without detected speech or serious thermal pressure ends the loop.
+6. Tap the waveform at the top left, choose English or Chinese and tap **Start voice chat**. Pause for about a second or tap **Send now**. By default, the mic reopens after the short spoken reply. Tap **Interrupt and speak** to return to listening or **End** to stop. Eight seconds without detected speech or serious thermal pressure ends the loop.
 
-Voice chat runs a separate, half-duplex session with up to six text exchanges. It transcribes each question, generates a short answer and streams speech in chunks. The microphone stays off during playback. Noise can fool the level-based silence detector. Each recording lasts at most 30 seconds and each spoken reply at most six seconds.
+**Interrupt by speaking** · Enable this option before starting voice chat to keep the microphone on during replies. The app uses system echo cancellation, stops playback when it detects sustained speech and keeps the start of your question. This requires an audio route with voice processing. If background noise or residual echo triggers false interruptions, turn the option off and use the manual button.
 
-**Photos and audio** · Omni handles one image, mono audio and text together and returns up to 192 text tokens. The default canvas is 384 × 384. Enable **Fast photo mode** before attaching an image for a 256 × 256 canvas. Small text and fine details may be lost. Live descriptions use this smaller size. Use a physical iPhone for inference and the simulator for import and UI checks.
+Voice chat keeps up to six text exchanges in its own session. It transcribes each question, generates a short answer and streams speech in chunks. Each recording lasts up to 30 seconds and each spoken reply up to six seconds. The app removes temporary recordings after conversion.
+
+**Photos and audio** · Omni handles one image, mono audio and text together and returns up to 192 text tokens. Choose a canvas before attaching an image. Detailed (384 px, 144 visual tokens) is the default for small text and fine details. Fast (256 px, 64 tokens) and Compact (192 px, 36 tokens) work best for colors and broad scene descriptions. Live descriptions use Fast. Use a physical iPhone for inference and the simulator for import and UI checks.
+
+**8-bit media cache** · This optional setting in the top-right Omni menu compresses the read-only KV snapshot used for follow-ups when the media prefix reaches 256 positions. With scales and biases, groups of 64 values take about 53% of the original BF16 storage. Active decoding and convolution history retain their original precision. Quantization can change follow-up answers, so this option is off by default.
 
 ## Try the UI on a Mac
 
@@ -92,9 +96,11 @@ Swift prepares the photo and 16 kHz audio locally. [OmniSession](app/Apxel/OmniS
 
 The pinned engine already includes the causal depthwise convolution and half-split RoPE shader bodies shared with [MetalInfer](https://github.com/qhy991/metalinfer). No extra checkout is required. The [fused QK kernel](engine/apxrun/src/omni/fused.rs) combines RMS normalization and rotation for 16 query and 4 key heads. Its tests compare BF16 output with the original ApxInf operations.
 
-Omni warms the text weights on open and can prepare one selected photo while you type. Each request checks the attachment bytes before using the media prefix. The history budget of 1,280 tokens includes the current question and template. Sliding attention keeps only the final 255 prefill positions during decode. Global attention keeps the complete KV cache. For single-token decoding, a Metal kernel uses ApxInf Q4_K dot products to fuse gate and up projections with SwiGLU. The vision encoder also fuses the SwiGLU activation steps.
+Omni warms the text weights on open and can prepare one selected photo while you type. Each request checks the attachment bytes before using the media prefix. The history budget of 1,280 tokens includes the current question and template. Sliding attention keeps only the final 255 prefill positions during decode. Global attention keeps the complete KV cache. For single-token decoding, a Metal kernel uses ApxInf Q4_K dot products to fuse gate and up projections with SwiGLU. The vision encoder also fuses the SwiGLU activation steps. A single Metal dispatch computes Q, K, V and the per-head attention gate for each decode step while preserving their Q4_K or Q6_K formats.
 
-When the growing WAV is readable, the app computes spectra, convolutional downsampling, causal audio encoding and projection for each complete block of 512 frames. It checks the final PCM prefix before reuse and recomputes on mismatch. Chunked and whole-clip results may differ slightly due to BF16 rounding. Low Power Mode and elevated thermal pressure disable speculative work. Dismissing Omni or backgrounding the app releases the model and attachment cache.
+Chat, Omni, transcription, speech synthesis and classification share one ApxInf engine thread. Switching models trims unused MLX allocations. Eligible GGUF weights use background read-ahead. Each model keeps separate session state and KV data.
+
+When the growing WAV is readable, the app computes spectra, convolutional downsampling, causal audio encoding and projection for each complete block of 512 frames. It checks the final PCM prefix before reuse and recomputes on mismatch. Files and growing recordings use the same block sizes and final padding to keep matrix shapes independent of recording progress. Low Power Mode and elevated thermal pressure disable speculative work. Dismissing Omni or backgrounding the app releases the model and attachment cache.
 
 The [native voice path](engine/apxrun/src/omni/voice.rs) follows [LiquidAI’s TTS prompt format](https://huggingface.co/LiquidAI/LFM3-Omni-2B). It generates 12 codebooks and decodes 24 kHz mono audio with the waveform decoder in the projector. Speech streams in batches of eight frames. The decoder retains convolution history, local attention and the overlap between inverse transform windows. Previews stay in memory and need no extra weights.
 
@@ -114,11 +120,13 @@ With signing configured, run `CONFIGURATION=Release OMNI_BENCH=1 ./scripts/build
 
 | Extra arguments | What they exercise |
 | --- | --- |
-| `--bench-omni --bench-new-photos` | Change a corner pixel on each request to force encoding. Add `--bench-fast` for 256 px |
+| `--bench-omni --bench-new-photos` | Change a corner pixel on each request to force encoding. Add `--bench-fast` for 256 px or `--bench-compact` for 192 px |
 | `--bench-omni --bench-stage` | Prepare each new photo ahead of time. Add `preparationSeconds` to `firstSeconds` for the combined time |
 | `--bench-omni --bench-sustained` | Up to 100 requests, stopping at serious thermal pressure |
 | `--smoke-omni-audio --smoke-stream` | Feed growing prefixes of an existing WAV. Use a clip of at least six seconds |
-| `--bench-omni --bench-paced` | Up to 40 requests with delays based on heat and Low Power Mode. Manual requests have no delay |
+| `--smoke-dialog --smoke-interrupt` | Feed synthetic speech into the interruption detector before transcription, answer generation and speech round-trip. Add `--zh-voice` for Chinese. Leaves the mic and speaker off |
+| `--bench-omni --bench-endurance` | Up to 72 requests. Records thermal state, elapsed time, process footprint, battery level and power connection. Keeps the screen awake during the run. Battery readings alone cannot measure inference power |
+| `--bench-omni --bench-paced` | Up to 40 requests with delays based on heat and Low Power Mode. After 20 seconds at fair, pauses grow gradually. Serious heat stops the run. Manual requests have no delay |
 | `--smoke-frames` | Describe red and blue frames in order without using the camera |
 | `--smoke-dialog` | Synthesize and transcribe a question, answer, synthesize and transcribe the reply. Add `--zh-voice` for Chinese. No mic or playback |
 | `--smoke-voice` | Synthesize and transcribe a short sentence without playback. Add `--zh-voice` for Chinese |

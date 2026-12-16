@@ -18,16 +18,17 @@ struct Model {
     media: bool,
     recording: media::AudioProgress,
     // Cache a single immutable prefix for exactly the currently attached media.
-    prefix: Option<Cache>,
+    prefix: Option<network::MediaPrefix>,
+    compact_prefix: bool,
     image: Option<(Vec<u8>, Array)>,
     audio: Option<(Vec<u8>, Array)>,
 }
-struct Session(Option<Model>);
+struct Session(Option<Model>, bool);
 type Callback = extern "C" fn(*const c_char, usize, *mut c_void) -> bool;
 
 #[no_mangle]
 extern "C" fn apx_omni_create() -> *mut Session {
-    Box::into_raw(Box::new(Session(None)))
+    Box::into_raw(Box::new(Session(None, false)))
 }
 #[no_mangle]
 unsafe extern "C" fn apx_omni_free(s: *mut Session) {
@@ -58,6 +59,7 @@ impl Model {
             media: false,
             recording: media::AudioProgress::default(),
             prefix: None,
+            compact_prefix: false,
             image: None,
             audio: None,
         })
@@ -105,7 +107,7 @@ impl Model {
         if !active() {
             return Err(1);
         }
-        self.prefix = Some(checked(cache.prefix(end), 5)?);
+        self.prefix = Some(checked(cache.prefix(end, self.compact_prefix), 5)?);
         self.image = Some((photo.to_vec(), image));
         self.audio = None;
         Ok(())
@@ -200,7 +202,8 @@ impl Model {
             self.prefix = None;
         }
         let mut parts = vec![];
-        let mut cache = self.prefix.clone().unwrap_or_default();
+        let mut cache =
+            checked(self.prefix.as_ref().map(|p| p.resume()).transpose(), 5)?.unwrap_or_default();
         let capture = asr == 0 && has_media && self.prefix.is_none();
         if self.prefix.is_none() {
             let mut before = start;
@@ -281,7 +284,7 @@ impl Model {
             }
             let id = checked(logits.and_then(|y| y.argmax(-1)?.to_u32_scalar()), 5)?;
             if step == 0 && capture {
-                self.prefix = Some(checked(cache.prefix(prefix_len), 5)?);
+                self.prefix = Some(checked(cache.prefix(prefix_len, self.compact_prefix), 5)?);
             }
             if step == 0 {
                 checked(cache.compact_for_decode(), 5)?;
@@ -313,6 +316,19 @@ impl Model {
     }
 }
 
+#[no_mangle]
+unsafe extern "C" fn apx_omni_compact_prefix(s: *mut Session, enabled: bool) {
+    if let Some(session) = s.as_mut() {
+        session.1 = enabled;
+        if let Some(model) = session.0.as_mut() {
+            if model.compact_prefix != enabled {
+                model.prefix = None;
+                model.compact_prefix = enabled;
+            }
+        }
+    }
+}
+
 // Warming opens only the text weights. Media weights stay lazy.
 #[no_mangle]
 unsafe extern "C" fn apx_omni_prepare(s: *mut Session, w: *const c_char) -> i32 {
@@ -321,9 +337,9 @@ unsafe extern "C" fn apx_omni_prepare(s: *mut Session, w: *const c_char) -> i32 
     }
     catch_unwind(AssertUnwindSafe(|| -> Result<(), i32> {
         if (*s).0.is_none() {
-            (*s).0 = Some(Model::open(Path::new(
-                CStr::from_ptr(w).to_str().map_err(|_| 2)?,
-            ))?);
+            let mut model = Model::open(Path::new(CStr::from_ptr(w).to_str().map_err(|_| 2)?))?;
+            model.compact_prefix = (*s).1;
+            (*s).0 = Some(model);
         }
         Ok(())
     }))
@@ -508,6 +524,7 @@ mod tests {
         model.stage(&projector, &red, &[], &|| true).unwrap();
         assert!(model.prefix.is_some());
         let first = infer(&mut model, &red);
+        assert!(infer(&mut model, &red[..192 * 192 * 4]).contains("red"));
         assert!(infer(&mut model, &blue[..256 * 256 * 4]).contains("blue"));
         model.prefix = None;
         assert!(first.contains("red"));

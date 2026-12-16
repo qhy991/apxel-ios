@@ -87,7 +87,7 @@ private final class OmniStream: @unchecked Sendable {
 
 actor OmniMedia {
     func downsample(_ data: Data, side: Int = 384) throws -> Data {
-        precondition(side == 256 || side == 384)
+        precondition(side == 192 || side == 256 || side == 384)
         // Decode at the size we feed to the vision encoder. Respect camera orientation.
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -139,16 +139,30 @@ actor OmniMedia {
 final class OmniSession: @unchecked Sendable {
     #if APXEL_ENGINE
     private var pointer: OpaquePointer?
+
+    private func configure() {
+        if pointer == nil { pointer = apx_omni_create() }
+        apx_omni_compact_prefix(pointer, UserDefaults.standard.bool(forKey: "omniCompactKV"))
+    }
+
+    private func schedule(_ engine: ApxEngineThread, _ folder: URL, _ work: @escaping @Sendable () -> Void) {
+        let weights = ModelManifest.lfm3Omni.file(.weights)
+        engine.onModelThread(weights.map { folder.appendingPathComponent($0.path) } ?? folder, work)
+    }
     #endif
 
     // Open on the same serial queue as ask and free. If preparation fails
     // the next explicit question retries and reports the normal load error.
     func prepare(on engine: ApxEngine, folder: URL) {
         #if APXEL_ENGINE
+        let system = ProcessInfo.processInfo
+        guard !system.isLowPowerModeEnabled,
+              system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return }
         guard let file = ModelManifest.lfm3Omni.file(.weights) else { return }
-        (engine as? ApxEngineThread)?.onEngineThread { [self] in
+        guard let engine = engine as? ApxEngineThread else { return }
+        schedule(engine, folder) { [self] in
             guard pointer == nil else { return }
-            pointer = apx_omni_create()
+            configure()
             if apx_omni_prepare(pointer, folder.appendingPathComponent(file.path).path) != 0 {
                 apx_omni_free(pointer)
                 pointer = nil
@@ -165,9 +179,10 @@ final class OmniSession: @unchecked Sendable {
         let stream = OmniStream { _ in }
         await withTaskCancellationHandler {
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-                engine.onEngineThread { [self] in
+                schedule(engine, folder) { [self] in
                     defer { done.resume() }
                     guard let pointer, !stream.cancelled.withLock({ $0 }) else { return }
+                    self.configure()
                     data.withUnsafeBytes { bytes in
                         _ = apx_omni_stage(pointer, folder.appendingPathComponent(file.path).path,
                             bytes.bindMemory(to: UInt8.self).baseAddress, data.count, image, { _, _, raw in
@@ -203,9 +218,9 @@ final class OmniSession: @unchecked Sendable {
             }
             let channel = VoiceChannel(sink)
             sink.onTermination = { [weak channel] _ in channel?.cancelled.withLock { $0 = true } }
-            engine.onEngineThread { [self] in
+            schedule(engine, folder) { [self] in
                 guard !channel.cancelled.withLock({ $0 }) else { return }
-                if pointer == nil { pointer = apx_omni_create() }
+                configure()
                 let code = apx_omni_voice_stream(pointer, folder.appendingPathComponent(weights.path).path,
                     folder.appendingPathComponent(projector.path).path, text, { piece, size, context in
                         guard let context else { return false }
@@ -237,7 +252,7 @@ final class OmniSession: @unchecked Sendable {
         let stream = OmniStream(publish)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                engine.onEngineThread { [self] in
+                schedule(engine, folder) { [self] in
                     continuation.resume(with: Result {
                         try run(folder: folder, question: question, history: history, photo: photo,
                                 sound: sound, limit: limit, asr: asr, stream: stream)
@@ -260,7 +275,7 @@ final class OmniSession: @unchecked Sendable {
         guard let weights = entry.file(.weights), let projector = entry.file(.projector) else {
             throw EngineError.notOpen
         }
-        if pointer == nil { pointer = apx_omni_create() }
+        configure()
         var omitted = 0
         while true {
             let context = String(decoding: try JSONEncoder().encode(Array(history.dropFirst(omitted))), as: UTF8.self)
@@ -317,9 +332,10 @@ final class OmniPlayback {
     private var lastDeadline: TimeInterval = 0
     var isPlaying: Bool { player != nil }
 
-    nonisolated static func buffer(_ bytes: Data) throws -> AVAudioPCMBuffer {
-        guard !bytes.isEmpty, bytes.count % 4 == 0, bytes.count <= 144_000 * 4,
-              let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1),
+    nonisolated static func buffer(_ bytes: Data, rate: Double = 24_000, seconds: Int = 6) throws -> AVAudioPCMBuffer {
+        guard (8_000...96_000).contains(rate), (1...30).contains(seconds),
+              !bytes.isEmpty, bytes.count % 4 == 0, bytes.count / 4 <= Int(rate * Double(seconds)),
+              let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(bytes.count / 4)),
               let channel = buffer.floatChannelData?[0] else { throw CocoaError(.fileReadCorruptFile) }
         buffer.frameLength = buffer.frameCapacity
@@ -327,19 +343,76 @@ final class OmniPlayback {
         return buffer
     }
 
-    func enqueue(_ bytes: Data) throws {
+    private var microphone: Task<Void, Never>?
+    private var capture: ReplyInterruption?
+    private(set) var interrupted = false
+    private var sendEarly = false
+
+    func sendInterruption() { if interrupted { sendEarly = true } }
+
+    // Audio callbacks run on the render thread. Copy only the mono channel
+    // here. All state changes, metering and player operations run on MainActor.
+    private nonisolated static func tap(_ receive: @escaping @Sendable (Data) -> Void) -> AVAudioNodeTapBlock {
+        { buffer, _ in
+            guard let channel = buffer.floatChannelData?[0] else { return }
+            receive(Data(bytes: channel, count: Int(buffer.frameLength) * 4))
+        }
+    }
+
+    private func monitor(_ engine: AVAudioEngine) throws {
+        let input = engine.inputNode
+        try input.setVoiceProcessingEnabled(true)
+        let format = input.outputFormat(forBus: 0)
+        guard input.isVoiceProcessingEnabled, format.channelCount > 0, !format.isInterleaved,
+              format.commonFormat == .pcmFormatFloat32,
+              let state = ReplyInterruption(rate: format.sampleRate) else { throw EngineError.unavailable }
+        capture = state
+        let id = epoch
+        // One ordered consumer prevents independent tasks from reordering
+        // adjacent buffers. Bound the queue if the UI stalls.
+        let (buffers, sink) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(24))
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil, block: Self.tap { data in
+            sink.yield(data)
+        })
+        microphone = Task { @MainActor [weak self] in
+            for await data in buffers {
+                guard let self, self.epoch == id, !Task.isCancelled else { return }
+                self.capture?.append(data)
+                if self.capture?.started == true && !self.interrupted {
+                    self.interrupted = true
+                    self.lastDeadline = ProcessInfo.processInfo.systemUptime + 32
+                    self.player?.stop()
+                }
+                if self.capture?.finished == true { return }
+            }
+        }
+    }
+
+    func enqueue(_ bytes: Data, listen: Bool = false) throws {
+        guard !interrupted else { return }
         let buffer = try Self.buffer(bytes)
         if player == nil {
             let engine = AVAudioEngine()
             let node = AVAudioPlayerNode()
-            engine.attach(node)
-            engine.connect(node, to: engine.mainMixerNode, format: buffer.format)
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .spokenAudio)
-            try session.setActive(true)
             audio = engine
             player = node
-            try engine.start()
+            do {
+                if listen {
+                    try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+                } else {
+                    try session.setCategory(.playback, mode: .spokenAudio)
+                }
+                try session.setActive(true)
+                if listen { try monitor(engine) }
+                engine.attach(node)
+                engine.connect(node, to: engine.mainMixerNode, format: buffer.format)
+                try engine.start()
+            } catch {
+                stop()
+                if listen { throw EngineError.refused(word("Voice interruption is unavailable on this audio route. Turn it off and try again.")) }
+                throw error
+            }
         }
         guard let player else { throw EngineError.unavailable }
         let id = epoch
@@ -349,7 +422,7 @@ final class OmniPlayback {
             Task { @MainActor in
                 guard let self, self.epoch == id else { return }
                 self.pending -= 1
-                if self.pending == 0 && self.complete { self.stop() }
+                if !self.interrupted && self.pending == 0 && self.complete { self.stop() }
             }
         }
         if !player.isPlaying { player.play() }
@@ -357,26 +430,38 @@ final class OmniPlayback {
 
     func finish() {
         complete = true
-        if pending == 0 { stop() }
+        if !interrupted && pending == 0 { stop() }
     }
 
-    func drain() async throws {
+    func drain() async throws -> ReplyInterruption? {
         finish()
         while isPlaying {
+            try Task.checkCancellation()
+            if interrupted, let capture, capture.finished || sendEarly {
+                stop()
+                return capture
+            }
             if ProcessInfo.processInfo.systemUptime > lastDeadline {
                 stop()
                 throw EngineError.refused(word("Could not start playback."))
             }
             try await Task.sleep(for: .milliseconds(50))
         }
+        return nil
     }
 
     func stop() {
         epoch += 1
         pending = 0
         complete = false
+        interrupted = false
+        sendEarly = false
+        microphone?.cancel()
+        microphone = nil
+        if capture != nil { audio?.inputNode.removeTap(onBus: 0) }
+        capture = nil
         guard player != nil else { return }
-        player?.stop()
+        if player?.isPlaying == true { player?.stop() }
         audio?.stop()
         player = nil
         audio = nil
@@ -384,12 +469,11 @@ final class OmniPlayback {
     }
 }
 
-#if DEBUG || OMNI_BENCH
 extension OmniMedia {
-    func resamplePreview(_ pcm: Data) throws -> Data {
+    func resampleSpeech(_ pcm: Data, rate: Double = 24_000) throws -> Data {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
         defer { try? FileManager.default.removeItem(at: temp) }
-        let buffer = try OmniPlayback.buffer(pcm)
+        let buffer = try OmniPlayback.buffer(pcm, rate: rate, seconds: 30)
         do {
             let file = try AVAudioFile(forWriting: temp, settings: buffer.format.settings)
             try file.write(from: buffer)
@@ -397,4 +481,3 @@ extension OmniMedia {
         return try prepareAudio(temp)
     }
 }
-#endif

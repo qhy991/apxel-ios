@@ -28,6 +28,8 @@ struct OmniView: View {
     @State private var result: OmniAnswer?
     @State private var problem: String?
     @State private var staging: Task<Void, Never>?
+    @AppStorage("omniCompactKV") private var compactKV = false
+    @AppStorage("omniCompactVision") private var compact = false
     @AppStorage("omniQuickVision") private var quick = false
     @State private var job: Task<Void, Never>?
     @State private var requestID = UUID()
@@ -54,8 +56,14 @@ struct OmniView: View {
                         VStack(alignment: .leading, spacing: 14) {
                             attachments
                             if photo.isEmpty {
-                                Toggle("Fast photo mode · 256 px", isOn: $quick)
-                                    .font(.footnote).disabled(busy)
+                                Picker("Photo detail", selection: Binding(get: { compact ? 192 : (quick ? 256 : 384) }, set: {
+                                    compact = $0 == 192
+                                    quick = $0 == 256
+                                })) {
+                                    Text("Compact · 192 px").tag(192)
+                                    Text("Fast · 256 px").tag(256)
+                                    Text("Detailed · 384 px").tag(384)
+                                }.pickerStyle(.menu).disabled(busy)
                             }
                             if !history.isEmpty {
                                 HStack {
@@ -167,6 +175,13 @@ struct OmniView: View {
                         typing = false
                         talk = true
                     } label: { Label("Voice chat", systemImage: "waveform.circle") }.disabled(busy)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle("8-bit media cache", isOn: $compactKV)
+                        Text("Saves memory on long attachments. Follow-up answers may vary.")
+                    } label: { Label("Omni settings", systemImage: "slider.horizontal.3") }
+                    .disabled(busy)
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
@@ -356,7 +371,8 @@ struct OmniView: View {
     private func attachPhoto(_ data: Data) async throws {
         let flags = CommandLine.arguments
         let bench = flags.contains("--bench-omni")
-        let side = (bench ? flags.contains("--bench-fast") : quick) ? 256 : 384
+        let side = bench ? (flags.contains("--bench-compact") ? 192 : (flags.contains("--bench-fast") ? 256 : 384))
+                         : (compact ? 192 : (quick ? 256 : 384))
         photo = try await media.downsample(data, side: side)
         if !bench && audio.isEmpty { stage(photo, image: true) }
         resetConversation()
@@ -461,15 +477,26 @@ struct OmniView: View {
                 for try await part in session.voice(on: model.engine, folder: folder, text: sample) {
                     pcm.append(part)
                 }
+                if CommandLine.arguments.contains("--smoke-interrupt") {
+                    // Feed synthetic speech to the tap detector without using the microphone.
+                    guard var input = ReplyInterruption(rate: 24_000) else { throw EngineError.unavailable }
+                    let padding = Data(count: 24_000 * 4)
+                    let signal = padding + pcm + padding + padding
+                    for index in stride(from: 0, to: signal.count, by: 4096) {
+                        input.append(signal.subdata(in: index..<min(signal.count,index+4096)))
+                    }
+                    guard input.started && input.finished else { throw EngineError.refused("Speech was not detected") }
+                    pcm = input.samples
+                }
                 let heard = try await session.transcribeTurn(on: model.engine, folder: folder,
-                                                           audio: try await media.resamplePreview(pcm), language: zh ? .chinese : .english)
+                                                           audio: try await media.resampleSpeech(pcm), language: zh ? .chinese : .english)
                 let reply = try await session.replyToTurn(on: model.engine, folder: folder, text: heard, history: [])
                 pcm.removeAll()
                 for try await part in session.voice(on: model.engine, folder: folder, text: String(reply.text.prefix(80))) {
                     pcm.append(part)
                 }
                 let spoken = try await session.transcribeTurn(on: model.engine, folder: folder,
-                                                             audio: try await media.resamplePreview(pcm), language: zh ? .chinese : .english)
+                                                             audio: try await media.resampleSpeech(pcm), language: zh ? .chinese : .english)
                 question = heard
                 answer = reply.text + "\n\n" + spoken
                 return
@@ -494,7 +521,7 @@ struct OmniView: View {
                 }
                 let dest = URL.cachesDirectory.appendingPathComponent("omni-voice-timing.json")
                 try JSONEncoder().encode(arrivals).write(to: dest, options: .atomic)
-                audio = try await media.resamplePreview(pcm)
+                audio = try await media.resampleSpeech(pcm)
                 question = zh ? "请逐字转写录音中的中文，不要翻译。" : "Transcribe the recording."
                 ask()
                 return
@@ -536,6 +563,10 @@ struct OmniView: View {
         let tokens: Int
         let thermal: String
         let preparationSeconds: Double
+        let elapsedSeconds: Double
+        let footprintBytes: Int64?
+        let batteryLevel: Float?
+        let externalPower: Bool?
         let matchesFirst: Bool
     }
 
@@ -548,6 +579,9 @@ struct OmniView: View {
         let changingPixels: Bool
         let stagedPhoto: Bool
         let paced: Bool
+        let stoppedForHeat: Bool
+        let initialThermal: String
+        let finalThermal: String
     }
 
     // Debug or explicitly instrumented builds only. Record timings and process footprint, never media or prompt content.
@@ -571,12 +605,25 @@ struct OmniView: View {
         let staged = flags.contains("--bench-stage") && audio.isEmpty
         let fresh = flags.contains("--bench-new-photos") || staged
         if staged { session.prepare(on: model.engine, folder: model.store.home(model.entry)) }
-        let paced = flags.contains("--bench-paced")
-        let count = paced ? 40 : (flags.contains("--bench-sustained") ? 100 : 11)
+        let endurance = flags.contains("--bench-endurance")
+        let paced = flags.contains("--bench-paced") || endurance
+        let device = UIDevice.current
+        let monitoring = device.isBatteryMonitoringEnabled
+        let idle = UIApplication.shared.isIdleTimerDisabled
+        if endurance { UIApplication.shared.isIdleTimerDisabled = true }
+        defer { if endurance { UIApplication.shared.isIdleTimerDisabled = idle } }
+        if endurance { device.isBatteryMonitoringEnabled = true }
+        defer { if endurance { device.isBatteryMonitoringEnabled = monitoring } }
+        let initialThermal = DeviceConditions.read().thermal.rawValue
+        let began = ProcessInfo.processInfo.systemUptime
+        var pacing = AutomaticPacing()
+        let count = endurance ? 72 : paced ? 40 : (flags.contains("--bench-sustained") ? 100 : 11)
         for i in 0..<count {
+            try Task.checkCancellation()
+            guard UIApplication.shared.applicationState != .background else { return }
             if paced && i > 0 {
                 let system = ProcessInfo.processInfo
-                guard let delay = LiveInput.delay(thermal: system.thermalState, lowPower: system.isLowPowerModeEnabled) else { break }
+                guard let delay = pacing.delay(thermal: system.thermalState, lowPower: system.isLowPowerModeEnabled) else { break }
                 try await Task.sleep(for: .seconds(delay))
             }
             if ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue { break }
@@ -596,12 +643,19 @@ struct OmniView: View {
             if first == nil { first = result.text }
             rows.append(Sample(firstSeconds: result.first, totalSeconds: result.elapsed,
                                tokens: result.tokens, thermal: DeviceConditions.read().thermal.rawValue,
-                               preparationSeconds: preparation, matchesFirst: result.text == first))
+                               preparationSeconds: preparation,
+                               elapsedSeconds: ProcessInfo.processInfo.systemUptime - began,
+                               footprintBytes: ProcessCounters.read()?.footprintBytes,
+                               batteryLevel: endurance && device.batteryLevel >= 0 ? device.batteryLevel : nil,
+                               externalPower: endurance && device.batteryState != .unknown ? device.batteryState != .unplugged : nil,
+                               matchesFirst: result.text == first))
         }
         monitor.cancel()
-        let report = Report(samples: rows, peakFootprintBytes: await monitor.value,
+        let report = Report(samples: rows, peakFootprintBytes: max(await monitor.value, rows.compactMap { $0.footprintBytes }.max() ?? 0),
                             lowPowerMode: DeviceConditions.read().lowPowerMode, hasAudio: !audio.isEmpty,
-                            photoSide: photo.count == 256 * 256 * 4 ? 256 : 384, changingPixels: fresh, stagedPhoto: staged, paced: paced)
+                            photoSide: Int(Double(photo.count / 4).squareRoot()), changingPixels: fresh,
+                            stagedPhoto: staged, paced: paced, stoppedForHeat: rows.count < count,
+                            initialThermal: initialThermal, finalThermal: DeviceConditions.read().thermal.rawValue)
         try JSONEncoder().encode(report).write(to: destination, options: .atomic)
     }
     #endif

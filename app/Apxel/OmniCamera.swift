@@ -123,9 +123,10 @@ struct OmniCamera: View {
     private func describe() async {
         problem = nil
         var previous: Data?
+        var pacing = AutomaticPacing()
         while !Task.isCancelled, live, let current = frame {
             let system = ProcessInfo.processInfo
-            guard let delay = LiveInput.delay(thermal: system.thermalState, lowPower: system.isLowPowerModeEnabled) else {
+            guard let delay = pacing.delay(thermal: system.thermalState, lowPower: system.isLowPowerModeEnabled) else {
                 problem = word("Live descriptions paused while this iPhone cools down.")
                 live = false
                 return

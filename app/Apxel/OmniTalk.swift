@@ -1,8 +1,8 @@
 import ApxelKit
 import SwiftUI
+import AVFoundation
 
-/// Half-duplex. Only the explicit Start action enters the listening loop.
-/// Every turn finishes playing (or is interrupted) before the mic reopens.
+/// Voice-processed monitoring during a reply requires explicit opt-in.
 struct OmniTalk: View {
     let model: ApxelModel
     let session: OmniSession
@@ -19,6 +19,7 @@ struct OmniTalk: View {
     @State private var response = ""
     @State private var problem: String?
     @State private var restart = false
+    @State private var duplex = false
     @State private var language: OmniSession.SpeechLanguage = Locale.preferredLanguages.first?.hasPrefix("zh") == true ? .chinese : .english
 
     private var example: some View {
@@ -62,14 +63,14 @@ struct OmniTalk: View {
             VStack(spacing: 20) {
                 ScrollView {
                     VStack(spacing: 20) {
-                        Image(systemName: status.symbol)
+                        Image(systemName: playback.interrupted ? Status.listening.symbol : status.symbol)
                             .font(.system(size: 40, weight: .medium))
                             .foregroundStyle(.tint)
                             .frame(width: 110, height: 110)
                             .background(.tint.opacity(0.1), in: Circle())
                             .contentTransition(.symbolEffect(.replace))
                             .accessibilityHidden(true)
-                        Text(status.title).font(.title2.bold())
+                        Text(playback.interrupted ? Status.listening.title : status.title).font(.title2.bold())
                         if task == nil && heard.isEmpty { example }
                         if recorder.recording { Text(verbatim: "\(recorder.elapsed) s").monospacedDigit() }
                         if !heard.isEmpty {
@@ -82,7 +83,19 @@ struct OmniTalk: View {
                         if let problem { Text(problem).foregroundStyle(.red) }
                     }.padding(.top, 32)
                 }
-                Text("Pause to send. After each short reply the mic turns on again. Tap End to stop. Audio stays on this iPhone.")
+                if task == nil {
+                    Toggle(isOn: $duplex) {
+                        Label("Interrupt by speaking", systemImage: "waveform.badge.mic")
+                            .font(.subheadline.weight(.medium))
+                    }
+                }
+                Group {
+                    if duplex {
+                        Text("The mic stays on during replies. Speak to interrupt, then pause to send. Echo cancellation requires a supported audio route.")
+                    } else {
+                        Text("Pause to send. After each short reply the mic turns on again. Tap End to stop. Audio stays on this iPhone.")
+                    }
+                }
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if task == nil {
                     Picker("Spoken language", selection: $language) {
@@ -93,7 +106,9 @@ struct OmniTalk: View {
                         .buttonStyle(.borderedProminent)
                 } else {
                     HStack {
-                        if recorder.recording {
+                        if playback.interrupted {
+                            Button("Send now") { playback.sendInterruption() }
+                        } else if recorder.recording {
                             Button("Send now") { recorder.stop() }
                         } else if status == .processing || status == .speaking {
                             Button("Interrupt and speak") { stop(again: true) }
@@ -112,6 +127,11 @@ struct OmniTalk: View {
                 problem = nil
             }
             .onChange(of: phase) { _, next in if next == .background { stop() } }
+            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in stop() }
+            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { event in
+                if let reason = event.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                   reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { stop() }
+            }
             .onDisappear { stop() }
         }
     }
@@ -142,6 +162,8 @@ struct OmniTalk: View {
                 if restart && phase == .active { start(continuing: true) }
             }
             do {
+                var next: ReplyInterruption?
+                var pacing = AutomaticPacing()
                 while !Task.isCancelled {
                     let system = ProcessInfo.processInfo
                     guard LiveInput.delay(thermal: system.thermalState, lowPower: system.isLowPowerModeEnabled) != nil else {
@@ -149,22 +171,28 @@ struct OmniTalk: View {
                         return
                     }
                     guard phase == .active else { return }
-                    status = .listening
-                    guard let url = await recorder.record(seconds: 30, detectSpeech: true, onPrefix: { pcm in
-                        preparation?.cancel()
-                        guard !system.isLowPowerModeEnabled && system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return }
-                        preparation = Task {
-                            await session.stage(on: model.engine, folder: model.store.home(model.entry), data: pcm, image: false)
-                        }
-                    }) else {
-                        if !Task.isCancelled { problem = recorder.failure?.message }
-                        return
-                    }
-                    status = .processing
                     let audio: Data
-                    do {
-                        defer { try? FileManager.default.removeItem(at: url) }
-                        audio = try await media.prepareAudio(url)
+                    if let input = next {
+                        next = nil
+                        status = .processing
+                        audio = try await media.resampleSpeech(input.samples, rate: input.rate)
+                    } else {
+                        status = .listening
+                        guard let url = await recorder.record(seconds: 30, detectSpeech: true, onPrefix: { pcm in
+                            preparation?.cancel()
+                            guard !system.isLowPowerModeEnabled && system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return }
+                            preparation = Task {
+                                await session.stage(on: model.engine, folder: model.store.home(model.entry), data: pcm, image: false)
+                            }
+                        }) else {
+                            if !Task.isCancelled { problem = recorder.failure?.message }
+                            return
+                        }
+                        status = .processing
+                        do {
+                            defer { try? FileManager.default.removeItem(at: url) }
+                            audio = try await media.prepareAudio(url)
+                        }
                     }
                     try Task.checkCancellation()
                     heard = ""
@@ -180,13 +208,15 @@ struct OmniTalk: View {
                     history = Array((history + [[transcript, answer.text]]).suffix(6))
                     for try await part in session.voice(on: model.engine, folder: folder, text: String(answer.text.prefix(80))) {
                         try Task.checkCancellation()
-                        try playback.enqueue(part)
+                        if playback.interrupted { break }
+                        try playback.enqueue(part, listen: duplex)
                         status = .speaking
                     }
-                    try await playback.drain()
+                    next = try await playback.drain()
+                    if next != nil { continue }
                     try Task.checkCancellation()
                     status = .waiting
-                    guard let delay = LiveInput.delay(thermal: system.thermalState, lowPower: system.isLowPowerModeEnabled) else {
+                    guard let delay = pacing.delay(thermal: system.thermalState, lowPower: system.isLowPowerModeEnabled) else {
                         problem = word("Voice chat paused while this iPhone cools down.")
                         return
                     }

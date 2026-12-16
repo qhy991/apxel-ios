@@ -18,6 +18,7 @@ pub(super) struct Network {
     matrices: HashMap<String, QMatrix>,
     dense: HashMap<String, A>,
     conv: CausalDepthwiseConv,
+    projections: super::fused::Projections,
     text_qk: super::fused::QkRope,
     speech_rope: HalfSplitRope,
     wave_rope: HalfSplitRope,
@@ -35,6 +36,23 @@ pub(super) struct Cache {
     offset: usize,
     local_origin: usize,
     capacity: usize,
+}
+
+// Only the immutable attachment prefix is eligible. Active decode and
+// convolution history stay in BF16, with no repeated quantization on reuse.
+pub(super) struct MediaPrefix {
+    base: Cache,
+    packed: Vec<(usize, [A; 3], [A; 3])>,
+}
+impl MediaPrefix {
+    pub fn resume(&self) -> Result<Cache> {
+        let mut cache = self.base.clone();
+        let unpack = |[bytes, scales, biases]: &[A; 3]| bytes.dequantize(scales, biases, 64, 8);
+        for (i, k, v) in &self.packed {
+            cache.layers[*i].kv = Some((unpack(k)?, unpack(v)?));
+        }
+        Ok(cache)
+    }
 }
 
 impl Cache {
@@ -64,7 +82,7 @@ impl Cache {
 
     // Only called after the first, full prefill. The snapshot ends before any
     // question text. MLX slices share storage and updates return new arrays.
-    pub fn prefix(&self, end: usize) -> Result<Self> {
+    pub fn prefix(&self, end: usize, compact: bool) -> Result<MediaPrefix> {
         if end == 0 || end > self.offset {
             return Err(Error::Contract("invalid Omni media boundary"));
         }
@@ -87,7 +105,26 @@ impl Cache {
                 dst.history = Some(bx.slice_axis(0, end.saturating_sub(6), end)?.copy()?);
             }
         }
-        Ok(snapshot)
+        let mut packed = Vec::new();
+        if compact && end >= 256 {
+            let mut pending = Vec::new();
+            for (i, layer) in snapshot.layers.iter_mut().enumerate() {
+                if let Some((k, v)) = layer.kv.take() {
+                    let key = k.quantize(64, 8)?;
+                    let value = v.quantize(64, 8)?;
+                    pending.extend(key.iter().chain(value.iter()).cloned());
+                    packed.push((i, key, value));
+                }
+            }
+            // Force evaluation so the snapshot doesn't retain its BF16 sources.
+            if let Some(first) = pending.first() {
+                first.stream().eval(&pending)?;
+            }
+        }
+        Ok(MediaPrefix {
+            base: snapshot,
+            packed,
+        })
     }
 }
 
@@ -121,6 +158,7 @@ impl Network {
             ffn: super::fused::FeedForward::new(&stream)?,
             decode: super::fused::Decode::new(&stream)?,
             conv: CausalDepthwiseConv::new(&stream)?,
+            projections: super::fused::Projections::new(&stream)?,
             text_qk: super::fused::QkRope::new(&stream)?,
             speech_rope: HalfSplitRope::new(&stream, 32)?,
             wave_rope: HalfSplitRope::new(&stream, 64)?,
@@ -243,7 +281,12 @@ impl Network {
             )
         };
         if tower == Vision {
-            let side = if n == 256 { 16 } else { 24 };
+            let side = match n {
+                144 => 12,
+                256 => 16,
+                576 => 24,
+                _ => return Err(Error::Contract("invalid patch grid")),
+            };
             // Raster order. Each half of a rotary pair uses the same spatial axis.
             let mut ids = vec![0; 3 * n];
             for i in 0..n {
@@ -350,8 +393,15 @@ impl Network {
         let n = x.shape()[0];
         let project = |suffix: &str| self.linear(x, &format!("{b}.attn_{suffix}"));
         let layout = |a: A, heads: usize| a.reshape(&[1, n, heads, d])?.transpose(&[0, 2, 1, 3]);
-        let q = project("q")?;
-        let k = project("k")?;
+        let (q, k, values, gate) = if tower == Text && n == 1 {
+            let w = |suffix: &str| self.matrix(&format!("{b}.attn_{suffix}"));
+            let [q, k, v, g] = self
+                .projections
+                .apply(x, [w("q")?, w("k")?, w("v")?, w("gate")?])?;
+            (q, k, v, Some(g))
+        } else {
+            (project("q")?, project("k")?, project("v")?, None)
+        };
         let qw = self.tensor(&format!("{b}.attn_q_norm"))?;
         let kw = self.tensor(&format!("{b}.attn_k_norm"))?;
         let (q, mut k) = if tower == Text {
@@ -377,7 +427,7 @@ impl Network {
             };
             (rotate(q, qw, h)?, rotate(k, kw, kv)?)
         };
-        let mut v = layout(project("v")?, kv)?;
+        let mut v = layout(values, kv)?;
         if tower == Text {
             let (origin, index) = match (&pos.local_index, local) {
                 (Some((start, index)), true) => (*start, Some(index)),
@@ -444,10 +494,12 @@ impl Network {
             .reshape(&[n, h, d])?;
         if matches!(tower, Text | Depth | Wave) {
             y = y.mul(
-                &self
-                    .linear(x, &format!("{b}.attn_gate"))?
-                    .sigmoid()?
-                    .reshape(&[n, h, 1])?,
+                &match gate {
+                    Some(g) => g,
+                    None => project("gate")?,
+                }
+                .sigmoid()?
+                .reshape(&[n, h, 1])?,
             )?;
         }
         let out = if tower == Text {
@@ -472,7 +524,12 @@ impl Network {
             .mul(&parts.slice_axis(1, 2 * d, 3 * d)?)?;
         let w = self.tensor(&format!("{b}.{kernel}"))?;
         let y = if tower == Vision {
-            let side = if n == 256 { 16 } else { 24 };
+            let side = match n {
+                144 => 12,
+                256 => 16,
+                576 => 24,
+                _ => return Err(Error::Contract("invalid patch grid")),
+            };
             bx.reshape(&[1, side, side, d])?
                 .conv2d(&w.transpose(&[0, 2, 3, 1])?, [1; 2], [1; 2], [1; 2], d)?
                 .reshape(&[n, d])?
@@ -643,6 +700,18 @@ fn mobile_matvec_matches_apxinf() -> Result<()> {
     let dir = std::path::PathBuf::from(std::env::var_os("APX_OMNI_DIR").unwrap());
     let mut net = Network::new()?;
     net.load(&dir.join("LFM3-Omni-2B-Q4_K_M.gguf"), false)?;
+    for i in 0..24 {
+        let w = |suffix: &str| net.matrix(&format!("blk.{i}.attn_{suffix}"));
+        let Ok(q) = w("q") else { continue };
+        let x = net.embed(&[i * 37 + 100])?;
+        let weights = [q, w("k")?, w("v")?, w("gate")?];
+        for (out, matrix) in net.projections.apply(&x, weights)?.iter().zip(weights) {
+            assert!(
+                out.to_bytes()? == net.decode.apply(matrix, &x)?.to_bytes()?,
+                "layer {i}"
+            );
+        }
+    }
     for name in [
         "blk.0.ffn_gate",
         "blk.0.ffn_down",
@@ -683,6 +752,56 @@ fn paired_ffn_matches_apxinf() -> Result<()> {
             let diff = bytes.iter().zip(&reference).filter(|(a, b)| a != b).count();
             assert_eq!(diff, 0, "layer {i}");
         }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires verified GGUF weights and Apple GPU"]
+fn compact_prefix_roundtrip() -> Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var_os("APX_OMNI_DIR").unwrap());
+    let mut net = Network::new()?;
+    net.load(&dir.join("LFM3-Omni-2B-Q4_K_M.gguf"), false)?;
+    let mut original = Cache::default();
+    let ids: Vec<u32> = (0..528).map(|i| i * 73 + 17).collect();
+    net.run(net.embed(&ids)?, Text, &mut original, &|| true)?
+        .eval()?;
+    let small = original.prefix(255, true)?;
+    assert!(small.packed.is_empty());
+    let prefix = original.prefix(512, true)?;
+    let mut reference = original.prefix(512, false)?.resume()?;
+    let mut restored = prefix.resume()?;
+    let bytes = |a: &A| a.numel() * a.dtype().size_in_bytes();
+    let mut before = 0;
+    let mut after = 0;
+    let mut error = 0.;
+    let mut energy = 0.;
+    for (i, k, v) in &prefix.packed {
+        assert!(prefix.base.layers[*i].kv.is_none());
+        let (k1, v1) = reference.layers[*i].kv.as_ref().unwrap();
+        let (k2, v2) = restored.layers[*i].kv.as_ref().unwrap();
+        before += bytes(k1) + bytes(v1);
+        after += k.iter().chain(v.iter()).map(bytes).sum::<usize>();
+        for (a, b) in [(k1, k2), (v1, v2)] {
+            assert_eq!(a.shape(), b.shape());
+            for (u, w) in a.to_f32_vec()?.iter().zip(b.to_f32_vec()?) {
+                error += (u - w).powi(2);
+                energy += u * u;
+            }
+        }
+    }
+    let rms = (error / energy).sqrt();
+    eprintln!("KV {before} -> {after} bytes, relative RMS {rms}");
+    assert!(after > 0 && after * 32 == before * 17 && rms < 0.015);
+    for c in [&mut reference, &mut restored] {
+        c.reserve(16, 4);
+    }
+    let mut first = None;
+    for c in [&mut reference, &mut restored, &mut prefix.resume()?] {
+        let logits = net.run(net.embed(&ids[512..])?, Text, c, &|| true)?;
+        let id = logits.argmax(-1)?.to_u32_scalar()?;
+        assert_eq!(*first.get_or_insert(id), id);
     }
     Ok(())
 }

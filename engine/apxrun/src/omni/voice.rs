@@ -483,3 +483,59 @@ fn overlap_crosses_batch_boundaries() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires verified GGUF weights and Apple GPU"]
+fn long_recording_with_compact_followup() {
+    let dir = std::path::PathBuf::from(std::env::var_os("APX_OMNI_DIR").unwrap());
+    let mut model = Model::open(&dir.join("LFM3-Omni-2B-Q4_K_M.gguf")).unwrap();
+    let proj = dir.join("mmproj-LFM3-Omni-2B-Q4_K_M.gguf");
+    // Put a spoken phrase across the 5.12 s boundary, then add silence
+    // to exercise the full recording limit without an external fixture.
+    let samples = model
+        .speak(&proj, "The sky is blue.", &|| true, |_| true)
+        .unwrap();
+    let mut audio = vec![0u8; 16_000 * 30 * 4];
+    let start = 16_000 * 5 * 4 - samples.len() / 3 * 4;
+    for (src, dst) in samples
+        .chunks_exact(3)
+        .zip(audio[start..].chunks_exact_mut(8))
+    {
+        dst[..4].copy_from_slice(&src[0].to_le_bytes());
+        dst[4..].copy_from_slice(&((src[1] + src[2]) * 0.5).to_le_bytes());
+    }
+    let ask = |model: &mut Model| {
+        let output = std::cell::RefCell::new(String::new());
+        model
+            .ask(
+                &proj,
+                "Which color is mentioned? Answer in one word.",
+                &[],
+                &[],
+                &audio,
+                12,
+                |piece| {
+                    output.borrow_mut().push_str(piece.unwrap_or_default());
+                    true
+                },
+            )
+            .unwrap();
+        output.into_inner().to_lowercase()
+    };
+    let baseline = ask(&mut model);
+    assert!(baseline.contains("blue"), "{baseline}");
+    model.audio = None;
+    model.compact_prefix = true;
+    // A cancelled/different recording must not contaminate this prefix.
+    let mut previous = audio[..352_000].to_vec();
+    previous[0..4].copy_from_slice(&1f32.to_le_bytes());
+    model.stage(&proj, &[], &previous, &|| true).unwrap();
+    for end in (352_000..audio.len()).step_by(327_680) {
+        model.stage(&proj, &[], &audio[..end], &|| true).unwrap();
+    }
+    assert_eq!(baseline, ask(&mut model));
+    assert!(model.prefix.is_some());
+    for _ in 0..2 {
+        assert!(ask(&mut model).contains("blue"));
+    }
+}

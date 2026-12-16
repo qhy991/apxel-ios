@@ -56,6 +56,22 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
         return WeightReadAhead.start(file)
     }
 
+    // Engine thread only. Model families can share the allocator, never
+    // a tokenizer, session pointer or the contents of an attention cache.
+    private var activeWeights: URL?
+
+    func onModelThread(_ weights: URL, prefetch: Bool = true, _ body: @escaping @Sendable () -> Void) {
+        onEngineThread { [self] in
+            let switching = activeWeights != weights
+            if switching && activeWeights != nil { apx_trim_model_cache() }
+            activeWeights = weights
+            let reader = switching && prefetch && !CommandLine.arguments.contains("--no-read-ahead")
+                ? WeightReadAhead.start(weights) : nil
+            defer { reader?.cancel() }
+            body()
+        }
+    }
+
     private var pendingStop: EngineHandle?
     /// A stop asked for before the turn's stop handle exists. Cleared when the
     /// handle is made, when a turn ends, and by `close`.
@@ -114,7 +130,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
     func open(model: URL, tokenizer: URL) async throws -> EngineOpenInfo {
         #if APXEL_ENGINE
         return try await withCheckedThrowingContinuation { continuation in
-            onEngineThread {
+            onModelThread(model, prefetch: false) {
                 var info = ApxOpenInfo()
                 let handle = model.withUnsafeFileSystemRepresentation { modelPath in
                     tokenizer.withUnsafeFileSystemRepresentation { tokenizerPath in
@@ -279,7 +295,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
     func classify(json: String, count: Int, model: URL) async throws -> [Float] {
         #if APXEL_ENGINE
         return try await withCheckedThrowingContinuation { continuation in
-            onEngineThread {
+            onModelThread(model) {
                 var scores = [Float](repeating: 0, count: count)
                 let code = model.withUnsafeFileSystemRepresentation { path in
                     apx_decide_scores(path, json, &scores, Int32(count))
@@ -299,7 +315,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
     func speak(_ request: SpeechRequest, model: URL, wav: URL, report: URL) async throws -> Int32 {
         #if APXEL_ENGINE
         return try await withCheckedThrowingContinuation { continuation in
-            onEngineThread {
+            onModelThread(model) {
                 // The library loads a speech model for this call and releases it
                 // after it, so this runs on the engine thread like every other
                 // call that touches the GPU, and needs no open chat.
@@ -323,7 +339,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
     func transcribe(_ request: TranscriptionRequest, model: URL, text: URL, report: URL) async throws -> Int32 {
         #if APXEL_ENGINE
         return try await withCheckedThrowingContinuation { continuation in
-            onEngineThread {
+            onModelThread(model) {
                 // The library loads a transcription model for this call and
                 // releases it after, so this runs on the engine thread like every
                 // other call that touches the GPU, and needs no open chat.
