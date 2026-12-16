@@ -31,6 +31,8 @@ In **Auto expenses · Reports**, tap **Enable screenshot tracking** once and gra
 
 Install Whisper or Omni in Deploy. Hold the center button at the bottom of Assistant, speak when it says **Release to send**, then release to transcribe locally and submit. Slide up and release to cancel. After granting microphone permission the first time, hold again. Recordings are limited to 30 seconds. Use the keyboard button for text entry. Saving reminders and sending emails still require confirmation.
 
+If a transcript looks repetitive or the model reports a cutoff, review the text before sending. For clips up to 10 seconds, Whisper can try once more on device. It skips this extra pass in Low Power Mode, under serious thermal pressure or when available memory is low. If a new reading appears, tap **Use first transcript** before editing to restore the original text.
+
 ## Connect 163 Mail
 
 Open **Assistant → 163 Inbox** and enter your personal @163.com address and a client authorization code. The phone connects directly to NetEase over TLS to read up to 20 recent message headers and flags. Search sender or subject, or ask “Summarize today’s unread emails.” The list summary uses titles only. Open a message to analyze a text excerpt on device. Sending still requires confirmation in Apple Mail. [Setup, privacy and disconnect instructions](docs/install-iphone.md#connect-163-mail)

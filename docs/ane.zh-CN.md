@@ -95,6 +95,21 @@ Apple M5 Ultra，macOS 27.2.1。用系统 Tingting 与 Samantha 语音合成 15 
 
 同一台 Mac 上的独立加载实验中，512 位置 FP16 模型在两个进程中复用同一编译路径，加载分别为 7.60 秒和 67 毫秒，4 位则为 72.30 秒和 35.93 秒。这一小组测试有并发编译干扰，只说明重复加载成本值得单独测量。App 的 Swift 基准在 FP16 缓存命中时仍用约 485 毫秒读取并校验整个包，加载另需 55 毫秒。模拟器上同一组 4 位样本连续启动两次，`cacheHit` 从 false 变成 true，参考误差保持一致，`aneAvailable` 为 false。
 
+### 用紧凑的权重包复用 FP16 编译结果
+
+在同一台 Mac 上复测时，即使应用找到了已有的 4 位编译缓存，Core ML 加载仍耗时约 29 秒。采样显示进程在等待 ANE 编译。为减少这种等待，新增了仅供测试的 `--packed` 选项。导出器逐字节比对 192 个矩阵，将可以精确还原的部分按原始 4 位编码、缩放和偏置保存，其余字节原样保存。首次运行时按块还原 FP16 权重，用 SHA-256 核对后编译。再次启动时校验小包，直接加载已编译模型。
+
+下表使用同一段合成音频、512 个位置和 CPU + ANE 配置。每行对应一次独立进程，预热后各测 20 次。应用报告的缓存命中只表示找到了编译目录，系统仍可能重新编译。
+
+| 存储和应用缓存 | 准备 | 加载 | 预测中位耗时 |
+| --- | ---: | ---: | ---: |
+| 原生 4 位，命中 | 142 ms | 28.96 s | 100.15 ms |
+| 紧凑包，首次编译 | 927 ms | 9.35 s | 100.40 ms |
+| 紧凑包，命中 | 140 ms | 60 ms | 100.53 ms |
+| 紧凑包，再次命中 | 143 ms | 59 ms | 100.54 ms |
+
+紧凑包为 350.4 MiB，编译缓存约 1.18 GiB。首次编译还需要约 1.2 GiB 临时空间。测试中清空编译目录后可自动重建，篡改权重包一个比特则在编译前被拒绝。Mac 上该样本相对 MLX 的特征 L2 误差为 27.56%，与原 FP16 图一致。模拟器两次运行的误差均为 28.30%，没有 ANE。特征误差仍需排查，不能由这些结果推算转写准确率或手机能耗。日常语音指令继续使用完整的 ApxInf 转写路径。
+
 ### 在本地生成真机测试文件
 
 只用合成样本。输入频谱和参考输出含有语音信息，请当作音频数据保护。以下命令在项目根目录运行。转换环境沿用上面的 Core ML Tools 9.0。另用装有 MLX 与 MLX Audio 的 Python 生成参考值，实测版本为 Python 3.12、mlx 0.32.4、mlx-audio-plus 0.1.8。将 `MLX_PYTHON` 指向该环境中的 Python，将 `WHISPER_DIR` 指向已下载的 MLX 4 位模型目录。
@@ -107,7 +122,7 @@ afconvert -f WAVE -d LEI16@16000 -c 1 .build/voice.aiff .build/voice.wav
 .build/ane/bin/python scripts/whisper_encoder.py export "$WHISPER_DIR" .build/WhisperBench --q4
 ```
 
-可选 `--steps 384`、`512` 和 `1500`。短窗口需留出至少半秒静音，超出时脚本拒绝生成。省略 `--q4` 可测试 FP16。每组使用新目录，务必保持 Encoder.mlpackage、mel.f16、reference.f16 来自同一组。只有这三项要放进开发版的应用容器 `Library/Caches/WhisperBench/`。测试缓存可随时删除，不需要相册和麦克风权限。
+可选 `--steps 384`、`512` 和 `1500`。短窗口需留出至少半秒静音，超出时脚本拒绝生成。将最后一行的 `--q4` 换为 `--packed` 可测试紧凑包，省略存储选项可测试 FP16。每组使用新目录，复制同一组的 `mel.f16`、`reference.f16` 和一个模型目录（`Encoder.packed` 或 `Encoder.mlpackage`）到开发版的应用容器 `Library/Caches/WhisperBench/`。两个模型目录同时存在时测试会拒绝运行。测试缓存可随时删除，不需要相册和麦克风权限。
 
 1. 在 Xcode 的 Profile 启动参数中加入 `--bench-whisper-encoder`，用 Release 在真机上运行。加上 `--whisper-prefer-ane` 可将可选设备限制为 CPU 和 ANE。模拟器只用于检查数据与界面。4 位模型在模拟器上完成了 20 次预测，报告的 `aneAvailable` 为 false。
 2. 可选 `--whisper-plan` 在测量结束后生成计划，可能额外花费几分钟。检查 `plannedOperations` 中的各设备计数，`aneAvailable` 仅说明硬件是否可用。用 Instruments 检查实际执行。计划生成与耗电对比建议分开跑。

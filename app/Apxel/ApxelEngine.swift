@@ -78,7 +78,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
         }
     }
 
-    // Only interactive transcription and classification views opt in. The
+    // The assistant, transcription and classification views opt in. The
     // engine thread owns the cached object and all eviction operations.
     private var expiryID = 0
     private var reusable = false

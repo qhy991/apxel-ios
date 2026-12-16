@@ -20,6 +20,11 @@ actor AssistantMedia {
     }
 
     func readAudio(_ file: URL, engine: ApxEngine, store: ModelStore, entry: ModelEntry) async throws -> String {
+        try await readCommand(file, engine: engine, store: store, entry: entry, recover: false).text
+    }
+
+    func readCommand(_ file: URL, engine: ApxEngine, store: ModelStore, entry: ModelEntry,
+                     recover: Bool = true) async throws -> VoiceCommand.Transcript {
         let log = OSSignposter(subsystem: "org.apxel.inference", category: "Assistant")
         let interval = log.beginInterval("Voice transcription", id: log.makeSignpostID(), "\(entry.id, privacy: .public)")
         defer { log.endInterval("Voice transcription", interval) }
@@ -27,17 +32,20 @@ actor AssistantMedia {
             let samples = try await media.prepareAudio(file)
             try Task.checkCancellation()
             defer { session.releaseModel(on: engine) }
-            return try await session.transcribeTurn(on: engine, folder: store.home(entry), audio: samples,
-                language: Locale.preferredLanguages.first?.hasPrefix("zh") == true ? .chinese : .english)
+            let answer = try await session.ask(on: engine, folder: store.home(entry),
+                question: "", history: [], photo: Data(), sound: samples, limit: 128,
+                asr: Locale.preferredLanguages.first?.hasPrefix("zh") == true ? .chinese : .english) { _ in }
+            return VoiceCommand.Transcript(answer.text, complete: answer.tokens < 128)
         }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         guard let plan = TranscriptionPlan(name: "assistant", wav: file) else { throw EngineError.unavailable }
-        let result = await TranscriptionRun(engine: engine, store: store, entry: entry,
-                                            plan: plan, directory: directory).run()
-        guard let text = result.text, !text.isEmpty else {
-            throw EngineError.refused(result.status.reason ?? word("No speech detected. Try again closer to the microphone."))
-        }
-        return text
+        let run = TranscriptionRun(engine: engine, store: store, entry: entry, plan: plan, directory: directory)
+        return try await run.voiceCommand(constrained: {
+            let process = ProcessInfo.processInfo
+            return !recover || process.isLowPowerModeEnabled ||
+                process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue ||
+                os_proc_available_memory() < (768 << 20)
+        }, emptyMessage: word("No speech detected. Try again closer to the microphone."))
     }
 }

@@ -31,6 +31,30 @@ struct TranscriptionTests {
 
     static let transcript = "你好这句话由手机上的模型说出来"
 
+    @Test func incompleteCommandRetriesOnceWithAllSpeechPreserved() async throws {
+        let scratch = try Self.scratch()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let entry = ModelManifest.whisperLargeV3Turbo
+        let store = try Self.placedStore(entry, in: scratch)
+        let source = scratch.appendingPathComponent("voice.wav")
+        try Self.writeWav(samples: Self.tone(frames: 16000, rate: 16000), rate: 16000).write(to: source)
+        let plan = try #require(TranscriptionPlan(name: "voice", wav: source))
+        let engine = TranscriptionScriptedEngine()
+        engine.lines = Self.engineReport.replacingOccurrences(of: "complete       true", with: "complete       false")
+            .split(separator: "\n").map(String.init)
+        engine.transcriptText = Self.transcript
+        let run = TranscriptionRun(engine: engine, store: store, entry: entry, plan: plan, directory: scratch)
+        let heard = try await run.voiceCommand(constrained: { false }, emptyMessage: "")
+        #expect(heard.needsReview && !heard.complete && heard.original == nil)
+        #expect(engine.attempts == 2)
+        let first = try AVAudioFile(forReading: scratch.appendingPathComponent("voice.16k.wav"))
+        let second = try AVAudioFile(forReading: #require(engine.lastRequest?.wav))
+        #expect(second.length == first.length + 3200)
+        let before = try AudioResample.monoSamples(first, limit: 20000)
+        let after = try AudioResample.monoSamples(second, limit: 20000)
+        #expect(after == Data(count: 3200 * MemoryLayout<Float>.stride) + before)
+    }
+
     @Test("The engine's report is read back field by field")
     func readsTheEngineReport() throws {
         let report = try #require(TranscriptionReport.parse(Self.engineReport))
@@ -607,12 +631,14 @@ private final class TranscriptionScriptedEngine: ApxEngine, @unchecked Sendable 
     var code: Int32 = 0
     var lines: [String] = []
     var transcriptText = ""
+    private(set) var attempts = 0
     private(set) var transcribed = false
     /// The request the run handed this engine, so a test can check which audio
     /// reached it rather than only that a call happened.
     private(set) var lastRequest: TranscriptionRequest?
 
     func transcribe(_ request: TranscriptionRequest, model: URL, text: URL, report: URL) async throws -> Int32 {
+        attempts += 1
         transcribed = true
         lastRequest = request
         let handle = try FileHandle(forWritingTo: report)

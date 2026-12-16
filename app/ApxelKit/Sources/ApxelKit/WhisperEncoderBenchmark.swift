@@ -14,6 +14,7 @@ public actor WhisperEncoderBenchmark {
         public let plannedOperations: [String: Int]?
         public let relativeL2: Double
         public let cacheHit: Bool
+        public let packed: Bool
         public let preparationMS: Double
         public let loadMS: Double
         public let firstMS: Double
@@ -88,13 +89,15 @@ public actor WhisperEncoderBenchmark {
         return error
     }
 
-    /// This exporter writes a manifest, a program, and one weight blob.
+    /// Hash the transport on disk. Cache hits need no expansion.
     /// Core ML can reuse device-specific work only if the compiled URL is stable.
     static func cacheKey(source: URL, system: String) throws -> String {
         var key = SHA256()
         key.update(data: Data(system.utf8))
-        for path in ["Manifest.json", "Data/com.apple.CoreML/model.mlmodel",
-                     "Data/com.apple.CoreML/weights/weight.bin"] {
+        let files = source.pathExtension == "packed"
+            ? ["Manifest.json", "model.mlmodel", "layout.json", "payload.bin"]
+            : ["Manifest.json", "Data/com.apple.CoreML/model.mlmodel", "Data/com.apple.CoreML/weights/weight.bin"]
+        for path in files {
             let file = try FileHandle(forReadingFrom: source.appendingPathComponent(path))
             defer { try? file.close() }
             var digest = SHA256()
@@ -114,7 +117,12 @@ public actor WhisperEncoderBenchmark {
     }
 
     private func compile(_ source: URL, to destination: URL) async throws {
-        let temporary = try await MLModel.compileModel(at: source)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mlpackage")
+        let packed = source.pathExtension == "packed"
+        defer { if packed { try? FileManager.default.removeItem(at: scratch) } }
+        if packed { try WhisperPackedWeights.restore(from: source, to: scratch) }
+        try Task.checkCancellation()
+        let temporary = try await MLModel.compileModel(at: packed ? scratch : source)
         defer { try? FileManager.default.removeItem(at: temporary) }
         try Task.checkCancellation()
         try FileManager.default.moveItem(at: temporary, to: destination)
@@ -122,7 +130,9 @@ public actor WhisperEncoderBenchmark {
 
     public func run(folder: URL, preferANE: Bool, inspect: Bool, sustained: Bool) async throws -> Report {
         try Task.checkCancellation()
-        let source = folder.appendingPathComponent("Encoder.mlpackage")
+        let candidates = ["Encoder.packed", "Encoder.mlpackage"].map { folder.appendingPathComponent($0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard candidates.count == 1, let source = candidates.first else { throw CocoaError(.fileReadCorruptFile) }
         let melFile = folder.appendingPathComponent("mel.f16")
         guard let bytes = try melFile.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               let steps = [384, 512, 1500].first(where: { bytes == 2 * 128 * 2 * $0 }) else {
@@ -207,7 +217,7 @@ public actor WhisperEncoderBenchmark {
         try Task.checkCancellation()
         let devices = inspect ? try await plan(compiled, units: units) : nil
         return Report(configuration: mode, aneAvailable: hasANE, positions: steps, plannedOperations: devices, relativeL2: error,
-                      cacheHit: hit, preparationMS: (compiledAt - begin) * 1000,
+                      cacheHit: hit, packed: source.pathExtension == "packed", preparationMS: (compiledAt - begin) * 1000,
                       loadMS: (loadedAt - compiledAt) * 1000,
                       firstMS: firstMS, medianMS: (durations[count / 2 - 1] + durations[count / 2]) / 2,
                       p95MS: durations[95 * count / 100 - 1], elapsedSeconds: elapsed, samples: count,

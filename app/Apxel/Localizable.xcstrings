@@ -7470,6 +7470,39 @@
         }
       }
     },
+    "Use first transcript": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复首次识别结果"
+          }
+        }
+      }
+    },
+    "Retried on device. Check the new transcript before sending.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在本机重新识别，请核对后再发送。"
+          }
+        }
+      }
+    },
+    "The transcript may be incomplete. Check it before sending.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音识别可能不完整，请核对后再发送。"
+          }
+        }
+      }
+    },
     "Speech may have repeated. Check the text before sending.": {
       "extractionState": "manual",
       "localizations": {

@@ -77,8 +77,10 @@ private struct InferenceBenchmarkView: View {
                 let filename: String
                 if whisper {
                     let folder = URL.cachesDirectory.appendingPathComponent("WhisperBench")
-                    guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("Encoder.mlpackage").path) else {
-                        result = "Missing Library/Caches/WhisperBench/Encoder.mlpackage. See docs/ane.zh-CN.md."
+                    guard ["Encoder.mlpackage", "Encoder.packed"].contains(where: {
+                        FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
+                    }) else {
+                        result = "Install one encoder in Library/Caches/WhisperBench/. See docs/ane.zh-CN.md."
                         return
                     }
                     let report = try await WhisperEncoderBenchmark().run(

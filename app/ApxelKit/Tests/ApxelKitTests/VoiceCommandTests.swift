@@ -74,4 +74,39 @@ struct VoiceCommandTests {
             #expect(hold.resolve(text, active: true) == .send(text))
         }
     }
+
+    @Test func recoveryAlwaysNeedsApprovalAndRespectsPowerAndCancellation() async throws {
+        let initial = VoiceCommand.Transcript("明天开会，别", complete: false)
+        let alternative = VoiceCommand.Transcript("明天开会，别发邮件")
+        let result = try await initial.recovering(seconds: 3, constrained: false) { alternative }
+        #expect(result.text == alternative.text && result.original == initial.text)
+        for transcript in [initial, result] {
+            var hold = VoiceCommand()
+            hold.begin()
+            _ = hold.release(recording: true, active: true)
+            #expect(hold.resolve(transcript, active: true) == .review(transcript.text))
+            #expect(hold.resolve(transcript, active: true) == .discard)
+        }
+        for (input, duration, constrained) in [(initial, 3.0, true), (initial, 11.0, false),
+                                                (alternative, 1.0, false), (result, 1.0, false)] {
+            let value = try await input.recovering(seconds: duration, constrained: constrained) {
+                Issue.record("Unexpected additional inference")
+                return alternative
+            }
+            #expect(value == input)
+        }
+        await #expect(throws: CancellationError.self) {
+            _ = try await initial.recovering(seconds: 3, constrained: false) { throw CancellationError() }
+        }
+    }
+
+    @Test func retryCannotReplaceAnOriginalWithAnotherLoopOrFailure() async throws {
+        let original = VoiceCommand.Transcript("取消明晚8点的提醒取消明晚8点的提醒")
+        let repeated = try await original.recovering(seconds: 2, constrained: false) {
+            VoiceCommand.Transcript("提醒我订机票 提醒我订机票")
+        }
+        #expect(repeated == original)
+        let failed = try await original.recovering(seconds: 2, constrained: false) { throw EngineError.notOpen }
+        #expect(failed == original)
+    }
 }

@@ -39,7 +39,7 @@ def prepare(folder, audio, destination, steps):
     np.asarray(reference, dtype="<f2")[0].T.copy().tofile(destination / "reference.f16")
 
 
-def export(folder, destination, compressed):
+def export(folder, destination, compressed, packed):
     import coremltools as ct
     from coremltools.converters.mil.mil import Builder as mb, types
     from safetensors import safe_open
@@ -51,8 +51,8 @@ def export(folder, destination, compressed):
     if (steps not in WINDOWS or pos.shape != (steps, 1280) or pos.dtype != np.float16
             or not np.isfinite(pos).all()):
         raise ValueError("Invalid position tensor")
-    output = destination / "Encoder.mlpackage"
-    if output.exists():
+    output = destination / ("Encoder.packed" if packed else "Encoder.mlpackage")
+    if (destination / "Encoder.mlpackage").exists() or (destination / "Encoder.packed").exists():
         raise FileExistsError(output)
     with safe_open(str(folder / "model.safetensors"), framework="np") as ck:
         def norm(x, prefix):
@@ -110,7 +110,15 @@ def export(folder, destination, compressed):
 
     model = ct.convert(program, source="milinternal", minimum_deployment_target=target,
                        convert_to="mlprogram", skip_model_load=True)
-    model.save(str(output))
+    if packed:
+        from tempfile import TemporaryDirectory
+        from whisper_pack import pack_encoder
+        with TemporaryDirectory(dir=destination) as temporary:
+            package = Path(temporary) / "Encoder.mlpackage"
+            model.save(str(package))
+            pack_encoder(package, folder / "model.safetensors", output)
+    else:
+        model.save(str(output))
 
 
 def main():
@@ -120,7 +128,9 @@ def main():
     prep.add_argument("audio", type=Path)
     prep.add_argument("--steps", type=int, choices=WINDOWS, default=1500)
     build = commands.add_parser("export")
-    build.add_argument("--q4", action="store_true", help="Use iOS 18 blockwise uint4 storage")
+    storage = build.add_mutually_exclusive_group()
+    storage.add_argument("--packed", action="store_true", help="Ship Q4 and restore FP16 once on device")
+    storage.add_argument("--q4", action="store_true", help="Use iOS 18 blockwise uint4 storage")
     for command in (prep, build):
         command.add_argument("checkpoint", type=Path)
         command.add_argument("directory", type=Path)
@@ -134,7 +144,7 @@ def main():
     if args.action == "prepare":
         prepare(args.checkpoint, args.audio, args.directory, args.steps)
     else:
-        export(args.checkpoint, args.directory, args.q4)
+        export(args.checkpoint, args.directory, args.q4, args.packed)
 
 
 if __name__ == "__main__":

@@ -27,6 +27,47 @@ public struct VoiceCommand: Equatable, Sendable {
 
     public mutating func cancel() { phase = .idle }
 
+    public struct Transcript: Sendable, Equatable {
+        public let text: String
+        public let complete: Bool
+        public let original: String?
+
+        public init(_ text: String, complete: Bool = true) {
+            self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.complete = complete
+            self.original = nil
+        }
+
+        private init(retry: Transcript, original: String) {
+            self.text = retry.text
+            self.complete = retry.complete
+            self.original = original
+        }
+
+        public var needsReview: Bool {
+            original != nil || !complete || VoiceCommand.looksRepeated(text)
+        }
+
+        // Limit recovery to one short clip. A second reading never grants auto-send.
+        public func recovering(seconds: Double, constrained: Bool,
+                               retry: @Sendable () async throws -> Transcript) async throws -> Transcript {
+            try Task.checkCancellation()
+            guard original == nil, !constrained, seconds > 0, seconds <= 10,
+                  !text.isEmpty, needsReview else { return self }
+            do {
+                let alternative = try await retry()
+                try Task.checkCancellation()
+                guard !alternative.text.isEmpty, !alternative.needsReview, alternative.text != text else { return self }
+                return Transcript(retry: alternative, original: text)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                return self
+            }
+        }
+    }
+
     public enum Result: Equatable, Sendable {
         case discard, send(String), review(String)
     }
@@ -37,11 +78,14 @@ public struct VoiceCommand: Equatable, Sendable {
     }
 
     public mutating func resolve(_ transcript: String, active: Bool) -> Result {
+        resolve(Transcript(transcript), active: active)
+    }
+
+    public mutating func resolve(_ transcript: Transcript, active: Bool) -> Result {
         guard phase == .transcribing else { return .discard }
         phase = .idle
-        let value = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard active, !value.isEmpty else { return .discard }
-        return Self.looksRepeated(value) ? .review(value) : .send(value)
+        guard active, !transcript.text.isEmpty else { return .discard }
+        return transcript.needsReview ? .review(transcript.text) : .send(transcript.text)
     }
 
     // Repeated speech may be intentional. Preserve the original for editing

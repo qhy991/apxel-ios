@@ -41,6 +41,10 @@ public enum AudioResample {
     /// converter fails partway. A file already at the target shape is converted
     /// to the same shape, so one path handles every input.
     public static func toMono16k(source: URL, destination: URL) throws {
+        try toMono16k(source: source, destination: destination, retry: false)
+    }
+
+    static func toMono16k(source: URL, destination: URL, retry: Bool) throws {
         let input: AVAudioFile
         do {
             input = try AVAudioFile(forReading: source)
@@ -57,6 +61,17 @@ public enum AudioResample {
             throw AudioResampleError.cannotWrite(destination)
         }
 
+        // Shift the utterance relative to the encoder's positional embeddings on
+        // a recovery attempt. Keep every original sample and all trailing speech.
+        if retry {
+            guard let silence = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: 3200),
+                  let samples = silence.int16ChannelData?[0] else {
+                throw AudioResampleError.cannotWrite(destination)
+            }
+            silence.frameLength = 3200
+            samples.update(repeating: 0, count: 3200)
+            try output.write(from: silence)
+        }
         try convert(input, to: targetFormat) { buffer in
             do {
                 try output.write(from: buffer)

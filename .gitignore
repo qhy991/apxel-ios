@@ -20,3 +20,4 @@ target/
 *.f16
 *.npy
 __pycache__/
+*.packed/

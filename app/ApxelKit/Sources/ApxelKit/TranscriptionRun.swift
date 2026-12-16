@@ -323,6 +323,27 @@ public final class TranscriptionRun: @unchecked Sendable {
     }
 
     public func run() async -> TranscriptionResult {
+        await run(retry: false)
+    }
+
+    /// An assistant retry owns separate files so the first report remains intact.
+    public func voiceCommand(constrained: @Sendable () -> Bool, emptyMessage: String) async throws -> VoiceCommand.Transcript {
+        try Task.checkCancellation()
+        let first = await run()
+        try Task.checkCancellation()
+        guard let text = first.text, let details = first.report, !text.isEmpty else {
+            throw EngineError.refused(first.status.reason ?? emptyMessage)
+        }
+        let heard = VoiceCommand.Transcript(text, complete: details.complete)
+        return try await heard.recovering(seconds: details.seconds, constrained: constrained()) { [self] in
+            let attempt = TranscriptionRun(engine: engine, store: store, entry: entry, plan: plan,
+                                           directory: directory.appendingPathComponent("retry"))
+            let result = await attempt.run(retry: true)
+            return VoiceCommand.Transcript(result.text ?? "", complete: result.report?.complete == true)
+        }
+    }
+
+    private func run(retry: Bool) async -> TranscriptionResult {
         let reportURL = directory.appendingPathComponent("\(plan.name).report.txt")
         let textURL = directory.appendingPathComponent("\(plan.name).txt")
         let audioURL = directory.appendingPathComponent(Self.audioName(plan.name))
@@ -376,7 +397,7 @@ public final class TranscriptionRun: @unchecked Sendable {
         report.append("phase\t1\tresample\t\(fixed(now()))")
         setStage("resampling the audio")
         do {
-            try AudioResample.toMono16k(source: plan.wav, destination: audioURL)
+            try AudioResample.toMono16k(source: plan.wav, destination: audioURL, retry: retry)
         } catch {
             let reason = (error as? AudioResampleError)?.message ?? error.localizedDescription
             return end(.failed(reason), report: report, reportValue: nil, text: nil)
@@ -390,6 +411,7 @@ public final class TranscriptionRun: @unchecked Sendable {
 
         let code: Int32
         do {
+            try Task.checkCancellation()
             code = try await engine.transcribe(plan.request(audio: audioURL),
                                                model: model, text: textURL, report: reportURL)
         } catch {

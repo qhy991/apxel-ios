@@ -21,6 +21,7 @@ struct AssistantView: View {
     @State private var media = AssistantMedia()
     @State private var recorder = Recorder()
     @State private var voice = VoiceCommand()
+    @State private var recoveredVoice: VoiceCommand.Transcript?
     @State private var keyboardMode = false
     @State private var needsSpeech = false
     @State private var microphoneDenied = false
@@ -119,6 +120,10 @@ struct AssistantView: View {
                 }.presentationDetents([.medium, .large])
             }
         }
+        .reuseWhileVisible(scheduler.engine)
+        .onChange(of: input) {
+            if recoveredVoice?.text != input { recoveredVoice = nil }
+        }
         .onChange(of: installed, initial: true) { configure() }
         .onChange(of: preferred) { configure() }
         .onChange(of: plannerID) { configure() }
@@ -129,7 +134,7 @@ struct AssistantView: View {
             else { cancelVoice() }
             if phase == .background { inbox.cancel(); cancel(); scheduler.release() }
         }
-        .onDisappear { cancel(); scheduler.release() }
+        .onDisappear { recoveredVoice = nil; cancel(); scheduler.release() }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
             cancelVoice()
         }
@@ -462,6 +467,12 @@ struct AssistantView: View {
                     .font(.footnote)
             }
             if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            if let recoveredVoice, let original = recoveredVoice.original, input == recoveredVoice.text {
+                Button("Use first transcript") {
+                    input = original
+                    message = word("Check the text before sending.")
+                }.font(.footnote)
+            }
             if voice.phase != .idle || (!keyboardMode && input.isEmpty && !typing && !working) {
                 voiceBar
             } else {
@@ -583,15 +594,22 @@ struct AssistantView: View {
                 return
             }
             do {
-                let text = try await media.readAudio(file, engine: scheduler.engine, store: model.store, entry: model.entry)
+                let transcript = try await media.readCommand(file, engine: scheduler.engine, store: model.store, entry: model.entry)
                 try Task.checkCancellation()
-                switch voice.resolve(text, active: phase == .active) {
+                switch voice.resolve(transcript, active: phase == .active) {
                 case .send(let value): command = value
                 case .discard: message = word("No speech detected. Try again closer to the microphone.")
                 case .review(let value):
                     input = value
                     keyboardMode = true
-                    message = word("Speech may have repeated. Check the text before sending.")
+                    if transcript.original != nil {
+                        recoveredVoice = transcript
+                        message = word("Retried on device. Check the new transcript before sending.")
+                    } else if !transcript.complete {
+                        message = word("The transcript may be incomplete. Check it before sending.")
+                    } else {
+                        message = word("Speech may have repeated. Check the text before sending.")
+                    }
                 }
             } catch {
                 if !Task.isCancelled { message = describe(Failure(error)) }
