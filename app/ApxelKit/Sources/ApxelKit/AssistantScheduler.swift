@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 public enum AssistantWork: Sendable, Equatable {
-    case planning, conversation, mail, transcription
+    case planning, conversation, mail, mailTasks, transcription
 }
 
 /// All selection is over already verified, locally installed entries. No task starts a download.
@@ -24,6 +24,9 @@ public enum AssistantRouting {
             if let selected = available.first(where: { $0.id == planner }) { return selected }
             if available.contains(ModelManifest.botPsy) { return ModelManifest.botPsy }
             return available.first { $0.id == warm } ?? available.first
+        }
+        if work == .mailTasks && !constrained, installed.contains(ModelManifest.miniCPM5_2B) {
+            return ModelManifest.miniCPM5_2B
         }
         let chats = installed.filter { $0.chat != nil }
         if constrained {
@@ -89,7 +92,35 @@ public final class AssistantScheduler {
     }
 
     public func generate(_ prompt: String, for job: AssistantWork) async throws -> String {
-        try await run(prompt, for: job, request: nil)
+        guard job != .mailTasks else { throw EngineError.unavailable }
+        return try await run(prompt, for: job, request: nil)
+    }
+
+    /// Keep just the weights warm across groups. The engine resets the
+    /// conversation between calls and releases the model when the batch ends.
+    public func selectMailTasks(_ items: MailTaskList) async throws -> (Set<Int>, Bool) {
+        guard work == nil, selected(for: .mailTasks) != nil else { return ([], true) }
+        defer { release() }
+        var selectedIDs = Set<Int>()
+        var incomplete = false
+        for group in items.groups {
+            try Task.checkCancellation()
+            let response: String
+            do {
+                response = try await run(MailTaskList.prompt(group), for: .mailTasks, request: nil)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                return (selectedIDs, true)
+            }
+            guard let ids = MailTaskList.selection(response, from: group) else {
+                incomplete = true
+                continue
+            }
+            selectedIDs.formUnion(ids)
+        }
+        return (selectedIDs, incomplete)
     }
 
     private func run(_ prompt: @autoclosure () -> String, for job: AssistantWork, request: PlannerRequest?) async throws -> String {
@@ -117,13 +148,14 @@ public final class AssistantScheduler {
             lastSeconds = ProcessInfo.processInfo.systemUptime - started
             if discardAfterRun || constrained || job == .mail || Task.isCancelled || current.failure != nil {
                 release()
-            } else if job == .planning {
+            } else if job == .planning || job == .mailTasks {
                 current.newConversation()
             }
         }
         current.thinking = tools != nil
         current.maxTokens = switch job {
         case .planning: tools == nil ? 128 : 512
+        case .mailTasks: [ModelManifest.lfm3, ModelManifest.lfm3Q4].contains(entry) ? 768 : 256
         case .mail: constrained ? 384 : 1024
         default: constrained ? 512 : 2048
         }

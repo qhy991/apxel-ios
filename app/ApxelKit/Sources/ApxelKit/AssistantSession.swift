@@ -44,6 +44,39 @@ public final class AssistantSession {
     public private(set) var receipts: [AssistantReceipt] = []
     private var lastEvent: (id: String, original: ScheduleDraft)?
     private let store: any ScheduleStore
+    public private(set) var pendingMailBatch: MailReminderBatch?
+    private var savedMailBatches: Set<UUID> = []
+
+    public func openings(for window: MailTimeWindow) async throws -> [Date] {
+        guard output == .inbox, !running else { throw ScheduleError.invalidDraft }
+        let events = try await store.events(in: window.interval)
+        try Task.checkCancellation()
+        return window.starts(events: events)
+    }
+
+    /// Proposing a batch has no side effects. Only an explicit confirmation of
+    /// the exact displayed batch can reach the reminders store.
+    public func reviewMailBatch(_ batch: MailReminderBatch?) {
+        guard output == .inbox, !running else { return }
+        pendingMailBatch = batch
+    }
+
+    public func confirmMailBatch(_ batch: MailReminderBatch, now: Date = Date()) async throws {
+        guard !running, output == .inbox, pendingMailBatch == batch,
+              !savedMailBatches.contains(batch.id),
+              batch.reminders.allSatisfy({ $0.valid && $0.start > now }),
+              let destination = store as? any MailReminderStore else { throw ScheduleError.invalidDraft }
+        running = true
+        pendingMailBatch = nil
+        defer { running = false }
+        try Task.checkCancellation()
+        try await destination.saveReminders(batch)
+        savedMailBatches.insert(batch.id)
+        for draft in batch.reminders.reversed() {
+            receipts.insert(AssistantReceipt(id: draft.id, title: draft.title, date: draft.start,
+                                             reminder: true, alert: nil), at: 0)
+        }
+    }
 
     public init(store: any ScheduleStore) {
         self.store = store
@@ -52,6 +85,7 @@ public final class AssistantSession {
     public func reset() {
         guard !running else { return }
         output = .home
+        pendingMailBatch = nil
         draft = nil
         problem = nil
         lastEvent = nil

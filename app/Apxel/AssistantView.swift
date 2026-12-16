@@ -13,6 +13,7 @@ struct AssistantView: View {
 
     @State private var input = ""
     @State private var request = ""
+    @State private var requestID = UUID()
     @State private var history = false
     @State private var inbox = InboxStore()
     @State private var photo: PhotosPickerItem?
@@ -220,6 +221,10 @@ struct AssistantView: View {
                 Text("Try asking").foregroundStyle(.secondary).font(.subheadline.weight(.semibold))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
+                        if !inbox.address.isEmpty {
+                            let followUp = word("Find tasks in today’s email and free time tomorrow afternoon")
+                            suggestion(followUp, icon: "tray.full") { send(followUp) }
+                        }
                         ForEach([word("Analyze my spending this month"), word("How much did I spend on coffee this month?"),
                                  word("List possible recurring charges"), word("Where did I spend the most over the last three months?"),
                                  word("Compare weekend and weekday spending"), word("Show unusual expenses")], id: \.self) { question in
@@ -352,8 +357,8 @@ struct AssistantView: View {
                 }
             }
         case .inbox:
-            InboxView(store: inbox, scheduler: scheduler, request: InboxRequest(request))
-                .id(request)
+            InboxView(store: inbox, scheduler: scheduler, session: session, request: InboxRequest(request))
+                .id(requestID)
         case .mail(let draft):
             AssistantMail(draft: draft, scheduler: scheduler, meeting: meeting, inviting: inviting, writing: $working, job: $mailJob)
                 .id(request)
@@ -681,6 +686,7 @@ struct AssistantView: View {
         message = ""
         reply = ""
         typing = false
+        requestID = UUID()
         request = value
         inviting = meeting != nil && session.savedInvitation
         self.meeting = meeting

@@ -35,6 +35,12 @@ Install Whisper or Omni in Deploy. Hold the center button at the bottom of Assis
 
 Open **Assistant → 163 Inbox** and enter your personal @163.com address and a client authorization code. The phone connects directly to NetEase over TLS to read up to 20 recent message headers and flags. Search sender or subject, or ask “Summarize today’s unread emails.” The list summary uses titles only. Open a message to analyze a text excerpt on device. Sending still requires confirmation in Apple Mail. [Setup, privacy and disconnect instructions](docs/install-iphone.md#connect-163-mail)
 
+**Turn mail into reminders.** Try “Find tasks in today’s email and free time tomorrow afternoon.” Review the excerpts selected on device, tap a subject to check the source, edit the titles and choose a shared time. Confirm to save the batch to Reminders. Your calendar stays unchanged.
+
+<img src="docs/mail-follow-up-en.png" width="260" alt="Review two tasks from email and choose a free slot tomorrow afternoon">
+
+This iOS Simulator example uses synthetic mail and a simulated calendar. It replays the selections made by MiniCPM5-2B on a Mac.
+
 ## Try an email draft
 
 Ask “Email demo@example.org saying I would like some fish.” Review the recipient, subject and message. Use your own sending account to confirm in Apple Mail.

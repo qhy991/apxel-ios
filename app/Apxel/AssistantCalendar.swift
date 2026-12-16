@@ -2,7 +2,7 @@ import ApxelKit
 import EventKit
 
 /// EventKit objects stay on this actor. Synchronous queries never occupy the UI thread.
-actor AssistantCalendar: ScheduleStore {
+actor AssistantCalendar: MailReminderStore {
     static var canRead: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
 
     private lazy var store = EKEventStore()
@@ -76,6 +76,35 @@ actor AssistantCalendar: ScheduleStore {
         if let alarm = draft.alert { event.addAlarm(EKAlarm(relativeOffset: -Double(alarm) * 60)) }
         try store.save(event, span: .thisEvent, commit: true)
         return event.eventIdentifier
+    }
+
+    func saveReminders(_ batch: MailReminderBatch) async throws {
+        // Isolate uncommitted changes from all other EventKit work.
+        let destination = EKEventStore()
+        guard try await destination.requestFullAccessToReminders() else { throw ScheduleError.reminderAccess }
+        guard let calendar = destination.defaultCalendarForNewReminders() else { throw ScheduleError.noDestination }
+        try Task.checkCancellation()
+        if let slot = batch.slot {
+            let conflicts = try list(slot).filter { $0.conflicts(with: slot) }
+            guard conflicts.isEmpty else { throw ScheduleError.conflicts(conflicts) }
+        }
+        guard batch.reminders.allSatisfy({ $0.start > Date() }) else { throw ScheduleError.invalidDraft }
+        do {
+            for draft in batch.reminders {
+                let reminder = EKReminder(eventStore: destination)
+                reminder.calendar = calendar
+                reminder.title = draft.title
+                reminder.dueDateComponents = Calendar.current.dateComponents(
+                    [.calendar, .timeZone, .year, .month, .day, .hour, .minute], from: draft.start)
+                reminder.addAlarm(EKAlarm(absoluteDate: draft.start))
+                try destination.save(reminder, commit: false)
+            }
+            try Task.checkCancellation()
+            try destination.commit()
+        } catch {
+            destination.reset()
+            throw error
+        }
     }
 
     func addAlarm(to id: String, original: ScheduleDraft, minutes: Int) async throws {

@@ -98,3 +98,12 @@ Apxel supports one personal @163.com inbox. Configure sending in Apple Mail sepa
 5. Disconnect to clear the local Keychain entry and in-memory list. Revoke the client code separately on the 163 website. If sign-in fails check the service settings, code and account alerts.
 
 **Data access.** The device connects directly to imap.163.com over TLS on port 993. Apxel uses read-only IMAP commands without marking mail read, deleting or sending messages. The provider’s code may grant broader privileges. Opening a preview fetches up to the first 96 KiB of a raw message, which may include attachment fragments. Only text is displayed. The app does not load remote images or open attachments. Message data stays in memory and model inference runs locally.
+
+### Create reminders from mail
+
+1. Type or hold the voice button and say “Find tasks in today’s email and free time tomorrow afternoon.” Alternatively, filter the 163 Inbox by sender or subject and tap **Find tasks in filtered mail**.
+2. Tap a title to edit it or the subject beside the envelope to preview the message. Uncheck unwanted items. Expand **Other excerpts** to add missed tasks or select text manually if a model is unavailable or returns invalid output.
+3. Checking free time requires full Calendar access. Apxel looks for 30 minutes by default. You can also set the time manually. The selected reminders share a time. This neither reserves a calendar event nor assigns deadlines from the messages.
+4. Review the titles and time, then tap **Save to Reminders**. Allow Reminders access on first use. Suggested slots are checked again before saving. If a slot has become busy, check again or pick a time manually.
+
+Batch analysis reads up to the first 32 KiB of each matching raw message among the latest 20. Apxel takes up to three excerpts from the beginning of each text and falls back to the subject when necessary. Long or complex messages may have missing tasks. Check the originals. Apxel normally prefers MiniCPM5-2B when installed to select excerpt numbers. Mail content cannot directly invoke tools. Confirmed titles and times go to the system default reminder list and may sync with it. Disconnecting the inbox leaves saved reminders in place.

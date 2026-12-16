@@ -27,6 +27,7 @@
 		BE2BE2BDE463BF6939066E2E /* ExpenseTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 838259B9D27C70E9B2328FB0 /* ExpenseTracker.swift */; };
 		68D568EF370ADAB14D73B8D8 /* ExpenseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F21BC3562510C6AC2048A2F /* ExpenseView.swift */; };
 		25E6CDCC3827172EE00EFD88 /* InboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97D255C4B430DF555CE6B55A /* InboxView.swift */; };
+		A99C2135814D76E8AD454800 /* MailTasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBFAA36B085FAC82D04A2902 /* MailTasksView.swift */; };
 		AF5F4CF5EA836452BB5577DE /* MeasurementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A52193B298B004D413CB4A3 /* MeasurementView.swift */; };
 		3D38761811449A1AB29B7175 /* MonthlyReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95EDC76A8C2BF5E48A1B303D /* MonthlyReports.swift */; };
 		DF44C6398E3524ABD7674BE9 /* OmniCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9CFE64BADE1B822BEC6F9BE /* OmniCamera.swift */; };
@@ -71,6 +72,7 @@
 		838259B9D27C70E9B2328FB0 /* ExpenseTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseTracker.swift; sourceTree = "<group>"; };
 		5F21BC3562510C6AC2048A2F /* ExpenseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseView.swift; sourceTree = "<group>"; };
 		97D255C4B430DF555CE6B55A /* InboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxView.swift; sourceTree = "<group>"; };
+		EBFAA36B085FAC82D04A2902 /* MailTasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailTasksView.swift; sourceTree = "<group>"; };
 		9A52193B298B004D413CB4A3 /* MeasurementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeasurementView.swift; sourceTree = "<group>"; };
 		95EDC76A8C2BF5E48A1B303D /* MonthlyReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthlyReports.swift; sourceTree = "<group>"; };
 		C9CFE64BADE1B822BEC6F9BE /* OmniCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniCamera.swift; sourceTree = "<group>"; };
@@ -139,6 +141,7 @@
 				838259B9D27C70E9B2328FB0 /* ExpenseTracker.swift */,
 				5F21BC3562510C6AC2048A2F /* ExpenseView.swift */,
 				97D255C4B430DF555CE6B55A /* InboxView.swift */,
+				EBFAA36B085FAC82D04A2902 /* MailTasksView.swift */,
 				9A52193B298B004D413CB4A3 /* MeasurementView.swift */,
 				95EDC76A8C2BF5E48A1B303D /* MonthlyReports.swift */,
 				C9CFE64BADE1B822BEC6F9BE /* OmniCamera.swift */,
@@ -269,6 +272,7 @@
 				BE2BE2BDE463BF6939066E2E /* ExpenseTracker.swift in Sources */,
 				68D568EF370ADAB14D73B8D8 /* ExpenseView.swift in Sources */,
 				25E6CDCC3827172EE00EFD88 /* InboxView.swift in Sources */,
+				A99C2135814D76E8AD454800 /* MailTasksView.swift in Sources */,
 				AF5F4CF5EA836452BB5577DE /* MeasurementView.swift in Sources */,
 				3D38761811449A1AB29B7175 /* MonthlyReports.swift in Sources */,
 				DF44C6398E3524ABD7674BE9 /* OmniCamera.swift in Sources */,

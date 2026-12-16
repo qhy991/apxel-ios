@@ -7623,6 +7623,402 @@
           }
         }
       }
+    },
+    "Mail follow-up": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件待办"
+          }
+        }
+      }
+    },
+    "Back to inbox": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回收件箱"
+          }
+        }
+      }
+    },
+    "Read-only · Latest 20 · Short text previews": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读最近 20 封中的匹配邮件 · 分析正文片段"
+          }
+        }
+      }
+    },
+    "Find tasks in filtered mail": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从筛选结果提取待办"
+          }
+        }
+      }
+    },
+    "Find tasks in today’s email and free time tomorrow afternoon": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理今天的邮件待办，查明天下午的空档"
+          }
+        }
+      }
+    },
+    "Reminders saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存至提醒事项"
+          }
+        }
+      }
+    },
+    "Finding tasks on device…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在本机提取待办…"
+          }
+        }
+      }
+    },
+    "Loading mail previews…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取邮件片段…"
+          }
+        }
+      }
+    },
+    "Checking availability…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查找空档…"
+          }
+        }
+      }
+    },
+    "Review tasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对待办"
+          }
+        }
+      }
+    },
+    "%lld selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 %lld 项"
+          }
+        }
+      }
+    },
+    "Reviewed %lld messages · %lld with limited text": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已查看 %lld 封 · 其中 %lld 封内容不完整"
+          }
+        }
+      }
+    },
+    "Automatic selection unavailable for some text. Select the lines you want.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分内容无法自动识别，请从原文中勾选待办。"
+          }
+        }
+      }
+    },
+    "No tasks selected. Check the excerpts below.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未选择待办，可从下方原文补选。"
+          }
+        }
+      }
+    },
+    "Remove from selection": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消选择"
+          }
+        }
+      }
+    },
+    "Reminder title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒标题"
+          }
+        }
+      }
+    },
+    "Other excerpts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其余邮件原文"
+          }
+        }
+      }
+    },
+    "Processing time": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "处理时间"
+          }
+        }
+      }
+    },
+    "No free slot selected. Check again or set a time manually.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有选中空档。可以重新查询或手动指定时间。"
+          }
+        }
+      }
+    },
+    "Check again": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新查询"
+          }
+        }
+      }
+    },
+    "Set manually": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动设置"
+          }
+        }
+      }
+    },
+    "Remind me": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒时间"
+          }
+        }
+      }
+    },
+    "Check tomorrow afternoon": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查明天下午的空档"
+          }
+        }
+      }
+    },
+    "This sets a shared reminder time. It does not reserve a calendar event or infer a deadline.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有已选待办会在这个时间提醒你，不占用日历，也不会推断截止时间。"
+          }
+        }
+      }
+    },
+    "Use a different, nonempty title for each reminder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每条提醒都需要标题，且不能重复。"
+          }
+        }
+      }
+    },
+    "Review %lld reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对 %lld 条提醒"
+          }
+        }
+      }
+    },
+    "Save these reminders?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存以下提醒？"
+          }
+        }
+      }
+    },
+    "Save to Reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存至提醒事项"
+          }
+        }
+      }
+    },
+    "That slot is now busy. Check availability again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚才的空档已被占用，请重新查询。"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
+    "Check selected tasks against the original messages before saving.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存前请对照原邮件核对内容。"
+          }
+        }
+      }
+    },
+    "Read only · No calendar event": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只添加提醒，不创建日程"
+          }
+        }
+      }
+    },
+    "Sample mail · No changes will be saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例邮件 · 不会实际保存"
+          }
+        }
+      }
+    },
+    "Review the original email": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看邮件原文"
+          }
+        }
+      }
+    },
+    "This time has passed. Choose another time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个时间已过，请重新选择。"
+          }
+        }
+      }
+    },
+    "Mail previews were interrupted. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件分析已中断，请重新尝试。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

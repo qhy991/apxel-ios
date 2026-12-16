@@ -1,7 +1,7 @@
 import ApxelKit
 import SwiftUI
 
-private extension InboxError {
+extension InboxError {
     var explanation: String {
         switch self {
         case .invalidAccount: word("Enter a personal @163.com address and a client authorization code.")
@@ -104,7 +104,16 @@ struct InboxCard: View {
 struct InboxView: View {
     let store: InboxStore
     let scheduler: AssistantScheduler
+    let session: AssistantSession
     let request: InboxRequest
+    private struct Snapshot: Identifiable {
+        let id = UUID()
+        let address: String
+        let messages: [InboxMessage]
+    }
+    @State private var snapshot: Snapshot?
+    @State private var source: InboxMessage?
+    @State private var autoOpen: Bool
     @State private var address = ""
     @State private var code = ""
     @State private var invalid = false
@@ -116,10 +125,12 @@ struct InboxView: View {
     @FocusState private var enteringAccount: Bool
     @Environment(\.scenePhase) private var phase
 
-    init(store: InboxStore, scheduler: AssistantScheduler, request: InboxRequest) {
+    init(store: InboxStore, scheduler: AssistantScheduler, session: AssistantSession, request: InboxRequest) {
         self.store = store
         self.scheduler = scheduler
+        self.session = session
         self.request = request
+        _autoOpen = State(initialValue: request.followUp)
         _unread = State(initialValue: request.unread)
         _today = State(initialValue: request.today)
     }
@@ -139,14 +150,9 @@ struct InboxView: View {
             }
         }
         if !store.address.isEmpty {
-            let messages = store.messages.filter { item in
-                (!unread || item.unread) && (!today || item.date.map(Calendar.current.isDateInToday) == true)
-                    && (search.isEmpty || item.subject.localizedCaseInsensitiveContains(search)
-                        || item.sender.localizedCaseInsensitiveContains(search))
-            }
             if !messages.isEmpty {
                 LocalMailAnalysis(scheduler: scheduler, prompt: InboxRequest.digest(messages, chinese: useChinese),
-                                  heading: "Summarize subjects", automatic: request.summarize && !store.busy && search.isEmpty)
+                                  heading: "Summarize subjects", automatic: !request.followUp && request.summarize && !store.busy && search.isEmpty)
                     .id(messages.map(\.id))
             }
             Panel {
@@ -172,7 +178,34 @@ struct InboxView: View {
             }.privacySensitive()
         }
         Color.clear.frame(height: 0)
-            .onChange(of: phase) { if phase == .background { code = ""; selected = nil } }
+            .onChange(of: phase) { if phase == .background { code = ""; selected = nil; source = nil } }
+            .onChange(of: store.busy, initial: true) {
+                guard autoOpen, !store.busy, !store.address.isEmpty, store.error == nil else { return }
+                autoOpen = false
+                if !messages.isEmpty { snapshot = Snapshot(address: store.address, messages: messages) }
+            }
+            .sheet(item: $snapshot, onDismiss: { source = nil }) { current in
+                NavigationStack {
+                    MailTasksView(session: session, scheduler: scheduler, request: request,
+                                  messages: current.messages, open: { source = $0 }) {
+                        guard let account = try NetEaseAccount.stored(), account.address == current.address else {
+                            throw InboxError.changed
+                        }
+                        return try await account.taskPreviews(current.messages)
+                    }
+                    .navigationTitle("Mail follow-up").navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button { snapshot = nil } label: { Label("Back to inbox", systemImage: "xmark") }
+                                .disabled(session.running)
+                        }
+                    }
+                    .sheet(item: $source) { message in
+                        InboxDetail(message: message, scheduler: scheduler)
+                    }
+                }
+                .interactiveDismissDisabled(session.running)
+            }
             .onDisappear { code = ""; if store.address.isEmpty { store.cancel() } }
             .sheet(item: $selected) { message in
                 InboxDetail(message: message, scheduler: scheduler)
@@ -187,6 +220,14 @@ struct InboxView: View {
             } message: {
                 Text("This removes the saved code and local list. Revoke the code separately on the 163 website.")
             }
+    }
+
+    private var messages: [InboxMessage] {
+        store.messages.filter { item in
+            (!unread || item.unread) && (!today || item.date.map(Calendar.current.isDateInToday) == true)
+                && (search.isEmpty || item.subject.localizedCaseInsensitiveContains(search)
+                    || item.sender.localizedCaseInsensitiveContains(search))
+        }
     }
 
     private var setup: some View {
@@ -238,6 +279,9 @@ struct InboxView: View {
                 Toggle("Unread", isOn: $unread)
                 Toggle("Today", isOn: $today)
             }.toggleStyle(.button)
+            Button { snapshot = Snapshot(address: store.address, messages: messages) } label: {
+                Label("Find tasks in filtered mail", systemImage: "checklist")
+            }.disabled(messages.isEmpty || store.busy || scheduler.work != nil || store.error != nil)
         }
     }
 }

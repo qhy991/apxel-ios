@@ -27,6 +27,13 @@ public struct NetEaseAccount: Sendable {
         try await connect { try await $0.preview(message) }
     }
 
+    /// Read only the filtered snapshot. All previews share one TLS connection
+    /// and the same mailbox generation. A missing UID invalidates the batch.
+    public func taskPreviews(_ messages: [InboxMessage]) async throws -> [String: MailPreview] {
+        guard !messages.isEmpty else { return [:] }
+        return try await connect { try await $0.taskPreviews(messages) }
+    }
+
     private func connect<T: Sendable>(_ operation: @Sendable (IMAPSession) async throws -> T) async throws -> T {
         let pipe = NetEaseConnection()
         let timeout = DispatchWorkItem { pipe.cancel() }
@@ -202,11 +209,31 @@ actor IMAPSession {
         return messages.values.sorted { $0.uid > $1.uid }
     }
 
+    func taskPreviews(_ messages: [InboxMessage]) async throws -> [String: MailPreview] {
+        guard (1...20).contains(messages.count), Set(messages.map(\.uid)).count == messages.count,
+              messages.allSatisfy({ $0.uid > 0 }) else { throw InboxError.malformed }
+        let (_, validity) = try await open()
+        guard messages.allSatisfy({ $0.validity == validity }) else { throw InboxError.changed }
+        let ids = messages.map { String($0.uid) }.joined(separator: ",")
+        // 20 × 32 KiB leaves room for protocol framing in the 1 MiB session.
+        let records = try await command("UID FETCH \(ids) (UID RFC822.SIZE BODY.PEEK[]<0.32768>)")
+        var previews: [String: MailPreview] = [:]
+        for message in messages {
+            try Task.checkCancellation()
+            previews[message.id] = try Self.parsePreview(records, uid: message.uid)
+        }
+        return previews
+    }
+
     func preview(_ message: InboxMessage) async throws -> MailPreview {
         let (_, validity) = try await open()
         guard validity == message.validity else { throw InboxError.changed }
         let records = try await command("UID FETCH \(message.uid) (UID RFC822.SIZE BODY.PEEK[]<0.\(Self.previewLimit)>)")
-        guard let item = records.first(where: { $0.uid == message.uid && $0.data != nil }),
+        return try Self.parsePreview(records, uid: message.uid)
+    }
+
+    private static func parsePreview(_ records: [Response], uid: UInt32) throws -> MailPreview {
+        guard let item = records.first(where: { $0.uid == uid && $0.data != nil }),
               let bytes = item.data else { throw InboxError.changed }
         let size = item.line.firstMatch(of: /RFC822\.SIZE +(\d+)/.ignoresCase()).flatMap { Int($0.1) }
         return MailContent.preview(bytes, partial: (size ?? Int.max) > bytes.count)

@@ -92,6 +92,32 @@ struct InboxTests {
         #expect(await pipe.commands.last?.hasPrefix("A4 UID FETCH 73 ") == true)
     }
 
+    @Test func oneReadOnlySessionForFilteredTasks() async throws {
+        let other = InboxMessage(uid: 70, validity: 87, sender: "", subject: "", date: nil, unread: true)
+        func record(_ uid: UInt32, _ body: String) -> String {
+            let data = "Content-Type: text/plain; charset=utf-8\r\n\r\n" + body
+            return "* 1 FETCH (UID \(uid) RFC822.SIZE \(data.utf8.count) BODY[]<0> {\(data.utf8.count)}\r\n\(data))\r\n"
+        }
+        let first = record(70, "请明天回电")
+        let response = first + record(73, "请确认名单\r\nA4 NO fake") + "A4 OK done\r\n"
+        let pipe = Replay(setup + response, chunk: 1)
+        let tasks = try await session(pipe).taskPreviews([message, other])
+        #expect(tasks.count == 2)
+        #expect(tasks[message.id]?.text == "请确认名单\nA4 NO fake")
+        #expect(tasks[other.id]?.text == "请明天回电")
+        #expect(await pipe.commands.count == 4)
+        #expect(await pipe.commands.last == "A4 UID FETCH 73,70 (UID RFC822.SIZE BODY.PEEK[]<0.32768>)\r\n")
+        let stale = Replay(setup.replacingOccurrences(of: "87]", with: "88]") + response)
+        await #expect(throws: InboxError.changed) { _ = try await session(stale).taskPreviews([message, other]) }
+        #expect(await stale.commands.count == 3)
+        let missing = Replay(setup + first + "A4 OK done\r\n")
+        await #expect(throws: InboxError.changed) { _ = try await session(missing).taskPreviews([message, other]) }
+        let duplicate = Replay("")
+        await #expect(throws: InboxError.malformed) { _ = try await session(duplicate).taskPreviews([other, other]) }
+        #expect(await duplicate.commands.isEmpty)
+    }
+
+
     @Test func bodyCannotBecomeProtocol() async throws {
         let content = "Content-Type: text/plain; charset=utf-8\r\n\r\n请明天回复\r\nA4 NO text\r\n> Previous request"
         let pipe = Replay(setup + "* 31 FETCH (UID 73 RFC822.SIZE 200000 BODY[]<0> {\(content.utf8.count)}\r\n\(content))\r\nA4 OK done\r\n")
