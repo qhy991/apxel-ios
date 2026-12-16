@@ -4,14 +4,19 @@ import SwiftUI
 
 struct OmniView: View {
     let model: ApxelModel
+    @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
     @State private var session = OmniSession()
     @State private var media = OmniMedia()
     @State private var recorder = Recorder()
     @State private var reader = OmniReader()
+    @State private var voice = SpeechPlayer()
+    @State private var previewWAV: Data?
+    @State private var voiceJob: Task<Void, Never>?
     @State private var history: [[String]] = []
     @State private var lastQuestion = ""
     @State private var selection: PhotosPickerItem?
+    @State private var camera = false
     @State private var importing = false
     @State private var preparing = false
     @State private var preview: UIImage?
@@ -21,12 +26,14 @@ struct OmniView: View {
     @State private var answer = ""
     @State private var result: OmniAnswer?
     @State private var problem: String?
+    @State private var staging: Task<Void, Never>?
+    @AppStorage("omniQuickVision") private var quick = false
     @State private var job: Task<Void, Never>?
     @State private var requestID = UUID()
     @FocusState private var typing: Bool
 
     private var running: Bool { job != nil }
-    private var busy: Bool { running || preparing || recorder.busy }
+    private var busy: Bool { running || preparing || recorder.busy || voiceJob != nil }
     private var prompt: String { question.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
@@ -45,6 +52,10 @@ struct OmniView: View {
                         }
                         VStack(alignment: .leading, spacing: 14) {
                             attachments
+                            if photo.isEmpty {
+                                Toggle("Fast photo mode · 256 px", isOn: $quick)
+                                    .font(.footnote).disabled(busy)
+                            }
                             if !history.isEmpty {
                                 HStack {
                                     Label("Following up", systemImage: "arrowshape.turn.up.left")
@@ -67,7 +78,7 @@ struct OmniView: View {
                             controls
                         }
                         .padding().background(.background, in: RoundedRectangle(cornerRadius: 22))
-                        Text("Tap Follow up to include up to two previous exchanges. Changing attachments starts fresh. Audio limit is 30 seconds.")
+                        Text("Tap Follow up to include up to six previous exchanges. Changing attachments starts fresh. Audio limit is 30 seconds.")
                             .font(.footnote).foregroundStyle(.secondary)
                         if !busy && history.isEmpty && answer.isEmpty && prompt.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
@@ -104,8 +115,8 @@ struct OmniView: View {
                                     if running { ProgressView().controlSize(.small) }
                                     else {
                                         Button {
-                                            if reader.speaking { reader.stop() }
-                                            else { reader.speak(String(formattedAnswer.characters)) }
+                                            if reader.speaking { stopReading() }
+                                            else { stopReading(); reader.speak(String(formattedAnswer.characters)) }
                                         } label: {
                                             if reader.speaking { Label("Stop reading", systemImage: "stop.circle") }
                                             else { Label("Read aloud", systemImage: "speaker.wave.2") }
@@ -116,6 +127,11 @@ struct OmniView: View {
                                 if answer.isEmpty { Text("Processing on device…").foregroundStyle(.secondary) }
                                 else { Text(formattedAnswer).textSelection(.enabled).lineSpacing(4) }
                                 if let result {
+                                    voiceControls
+                                    if result.omitted > 0 {
+                                        Text("Older messages were left out to fit the context window.")
+                                            .font(.footnote).foregroundStyle(.secondary)
+                                    }
                                     Button { followUp() } label: {
                                         Label("Follow up", systemImage: "arrowshape.turn.up.left")
                                     }.buttonStyle(.bordered).disabled(busy)
@@ -143,6 +159,16 @@ struct OmniView: View {
             .navigationTitle(model.entry.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
+            .sheet(isPresented: $camera) {
+                OmniCamera(model: model, session: session, media: media) { data in
+                    Task {
+                        preparing = true
+                        defer { preparing = false }
+                        do { try await attachPhoto(data) }
+                        catch { problem = Failure(error).message }
+                    }
+                }
+            }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { response in
                 if case .success(let url) = response { Task { await attachAudio(url) } }
             }
@@ -165,17 +191,76 @@ struct OmniView: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
-                if !running { session.releaseModel(on: model.engine) }
+                if !running && voiceJob == nil { staging?.cancel(); session.releaseModel(on: model.engine) }
+            }
+            .onChange(of: phase) { _, next in
+                if next == .background {
+                    staging?.cancel()
+                    voiceJob?.cancel()
+                    recorder.cancel()
+                    job?.cancel()
+                    stopReading()
+                    session.releaseModel(on: model.engine)
+                } else if next == .active && !CommandLine.arguments.contains("--bench-omni") {
+                    session.prepare(on: model.engine, folder: model.store.home(model.entry))
+                }
             }
             .onDisappear {
-                reader.stop()
+                stopReading()
+                voiceJob?.cancel()
                 job?.cancel()
+                staging?.cancel()
                 recorder.cancel()
                 session.releaseModel(on: model.engine)
             }
-            #if DEBUG
+            #if DEBUG || OMNI_BENCH
             .task { await runSample() }
             #endif
+        }
+    }
+
+    private func stopReading() {
+        reader.stop()
+        if voice.isPlaying { voice.stop() }
+    }
+
+    private var voiceControls: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let voiceJob {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Button("Cancel voice preview") { voiceJob.cancel() }
+                }
+            } else {
+                Button {
+                    let wasPlaying = voice.isPlaying
+                    stopReading()
+                    if wasPlaying { return }
+                    if let previewWAV {
+                        voice.play(data: previewWAV)
+                        if let failure = voice.failure { problem = failure }
+                        return
+                    }
+                    let sample = String(formattedAnswer.characters.prefix(80))
+                    problem = nil
+                    voiceJob = Task {
+                        defer { voiceJob = nil }
+                        do {
+                            let wav = try await session.voice(on: model.engine, folder: model.store.home(model.entry), text: sample)
+                            try Task.checkCancellation()
+                            previewWAV = wav
+                            voice.play(data: wav)
+                            if let failure = voice.failure { problem = failure }
+                        } catch is CancellationError { return }
+                        catch { problem = Failure(error).message }
+                    }
+                } label: {
+                    if voice.isPlaying { Label("Stop reading", systemImage: "stop.circle") }
+                    else { Label("Omni voice preview", systemImage: "waveform.circle") }
+                }.disabled(busy)
+            }
+            Text("Experimental · First 6 seconds or less, in English or Chinese. Words may vary.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -200,7 +285,7 @@ struct OmniView: View {
             HStack {
                 Image(uiImage: preview).resizable().scaledToFit().frame(maxHeight: 128).clipShape(.rect(cornerRadius: 12))
                 Spacer()
-                Button { resetConversation(); self.preview = nil; photo = Data() } label: {
+                Button { staging?.cancel(); resetConversation(); self.preview = nil; photo = Data() } label: {
                     Label("Remove photo", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
                 }.disabled(busy)
             }
@@ -217,16 +302,19 @@ struct OmniView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             PhotosPicker(selection: $selection, matching: .images) {
                 Label("Photo", systemImage: "photo")
             }.disabled(busy)
+            Button { staging?.cancel(); stopReading(); typing = false; camera = true } label: {
+                Label("Camera", systemImage: "camera")
+            }.disabled(busy)
             Button { importing = true } label: { Label("Audio file", systemImage: "waveform") }.disabled(busy)
             Button {
-                reader.stop()
+                stopReading()
                 if recorder.recording { recorder.stop(); return }
                 Task {
-                    if let url = await recorder.record(seconds: 30) {
+                    if let url = await recorder.record(seconds: 30, onPrefix: { stage($0, image: false) }) {
                         defer { try? FileManager.default.removeItem(at: url) }
                         await attachAudio(url)
                     } else { problem = recorder.failure?.message }
@@ -237,7 +325,7 @@ struct OmniView: View {
             }.disabled(busy && !recorder.recording)
             if recorder.recording { Text(verbatim: "\(recorder.elapsed)s").monospacedDigit() }
             Spacer()
-            if preparing { ProgressView() }
+            if preparing { ProgressView().controlSize(.small) }
             if running {
                 Button { job?.cancel() } label: { Label("Stop", systemImage: "stop.fill") }
                     .buttonStyle(.borderedProminent)
@@ -249,16 +337,33 @@ struct OmniView: View {
     }
 
     private func attachPhoto(_ data: Data) async throws {
-        photo = try await media.downsample(data)
+        let flags = CommandLine.arguments
+        let bench = flags.contains("--bench-omni")
+        let side = (bench ? flags.contains("--bench-fast") : quick) ? 256 : 384
+        photo = try await media.downsample(data, side: side)
+        if !bench && audio.isEmpty { stage(photo, image: true) }
         resetConversation()
         guard let provider = CGDataProvider(data: photo as CFData) else { throw CocoaError(.fileReadCorruptFile) }
-        if let image = CGImage(width: 384, height: 384, bitsPerComponent: 8, bitsPerPixel: 32,
-            bytesPerRow: 1536, space: CGColorSpaceCreateDeviceRGB(),
+        if let image = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
             provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) {
             preview = UIImage(cgImage: image)
         }
         problem = nil
+    }
+
+    private func stage(_ data: Data, image: Bool) {
+        staging?.cancel()
+        guard ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        staging = Task {
+            if image {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled, !busy, !camera, audio.isEmpty else { return }
+            }
+            await session.stage(on: model.engine, folder: model.store.home(model.entry), data: data, image: image)
+        }
     }
 
     private func attachAudio(_ url: URL) async {
@@ -269,20 +374,22 @@ struct OmniView: View {
     }
 
     private func resetConversation() {
-        reader.stop()
+        stopReading()
         history.removeAll()
         if question == lastQuestion { question = "" }
         answer = ""
         lastQuestion = ""
+        previewWAV = nil
         result = nil
         problem = nil
     }
 
     private func followUp(focus: Bool = true) {
         guard let result else { return }
-        reader.stop()
-        history = Array((history + [[lastQuestion, result.text]]).suffix(2))
+        stopReading()
+        history = Array((history + [[lastQuestion, result.text]]).suffix(6))
         if question == lastQuestion { question = "" }
+        previewWAV = nil
         self.result = nil
         answer = ""
         typing = focus
@@ -290,9 +397,10 @@ struct OmniView: View {
 
     private func ask() {
         guard !busy else { return }
-        reader.stop()
+        stopReading()
         typing = false
         answer = ""
+        previewWAV = nil
         result = nil
         problem = nil
         let id = UUID()
@@ -309,6 +417,9 @@ struct OmniView: View {
                         if requestID == id && running { answer = text }
                     }
                 }
+                if output.omitted > 0 {
+                    history.removeFirst(output.omitted)
+                }
                 result = output
                 answer = output.text
             } catch is CancellationError {
@@ -317,14 +428,32 @@ struct OmniView: View {
         }
     }
 
-    #if DEBUG
+    #if DEBUG || OMNI_BENCH
     private func runSample() async {
         guard CommandLine.arguments.contains("--smoke-omni") else { return }
         do {
+            if CommandLine.arguments.contains("--smoke-voice") {
+                let zh = CommandLine.arguments.contains("--zh-voice")
+                let sample = zh ? "今天的天空是蓝色的。" : "The sky is blue."
+                let wav = try await session.voice(on: model.engine, folder: model.store.home(model.entry), text: sample)
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+                defer { try? FileManager.default.removeItem(at: temp) }
+                try wav.write(to: temp)
+                audio = try await media.prepareAudio(temp)
+                question = zh ? "请逐字转写录音中的中文，不要翻译。" : "Transcribe the recording."
+                ask()
+                return
+            }
             if let data = UIImage(named: "ApxelMark")?.pngData() { try await attachPhoto(data) }
             question = "What letter and colors do you see? Answer in one sentence."
             if CommandLine.arguments.contains("--smoke-omni-audio") {
                 audio = try await media.prepareAudio(URL.documentsDirectory.appendingPathComponent("omni-sample.wav"))
+                if CommandLine.arguments.contains("--smoke-stream") {
+                    for length in stride(from: 352_000, to: audio.count, by: 327_680) {
+                        await session.stage(on: model.engine, folder: model.store.home(model.entry),
+                                            data: audio.prefix(length), image: false)
+                    }
+                }
                 question = "What color is mentioned in the audio and what letter is in the image?"
             }
             if CommandLine.arguments.contains("--bench-omni") {
@@ -351,6 +480,7 @@ struct OmniView: View {
         let totalSeconds: Double
         let tokens: Int
         let thermal: String
+        let preparationSeconds: Double
         let matchesFirst: Bool
     }
 
@@ -359,9 +489,12 @@ struct OmniView: View {
         let peakFootprintBytes: Int64
         let lowPowerMode: Bool
         let hasAudio: Bool
+        let photoSide: Int
+        let changingPixels: Bool
+        let stagedPhoto: Bool
     }
 
-    // Debug launches only. Record timings and process footprint, never media or prompt content.
+    // Debug or explicitly instrumented builds only. Record timings and process footprint, never media or prompt content.
     private func benchmark() async throws {
         let destination = URL.cachesDirectory.appendingPathComponent("omni-benchmark.json")
         try? FileManager.default.removeItem(at: destination)
@@ -378,7 +511,22 @@ struct OmniView: View {
         defer { monitor.cancel() }
         var rows: [Sample] = []
         var first: String?
-        for _ in 0...10 {
+        let flags = CommandLine.arguments
+        let staged = flags.contains("--bench-stage") && audio.isEmpty
+        let fresh = flags.contains("--bench-new-photos") || staged
+        if staged { session.prepare(on: model.engine, folder: model.store.home(model.entry)) }
+        let count = flags.contains("--bench-sustained") ? 100 : 11
+        for _ in 0..<count {
+            if ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue { break }
+            if fresh, !photo.isEmpty {
+                // One channel of a corner pixel changes, invalidating the image cache.
+                photo[0] &+= 1
+            }
+            let start = ProcessInfo.processInfo.systemUptime
+            if staged {
+                await session.stage(on: model.engine, folder: model.store.home(model.entry), data: photo, image: true)
+            }
+            let preparation = ProcessInfo.processInfo.systemUptime - start
             try Task.checkCancellation()
             ask()
             await job?.value
@@ -386,11 +534,12 @@ struct OmniView: View {
             if first == nil { first = result.text }
             rows.append(Sample(firstSeconds: result.first, totalSeconds: result.elapsed,
                                tokens: result.tokens, thermal: DeviceConditions.read().thermal.rawValue,
-                               matchesFirst: result.text == first))
+                               preparationSeconds: preparation, matchesFirst: result.text == first))
         }
         monitor.cancel()
         let report = Report(samples: rows, peakFootprintBytes: await monitor.value,
-                            lowPowerMode: DeviceConditions.read().lowPowerMode, hasAudio: !audio.isEmpty)
+                            lowPowerMode: DeviceConditions.read().lowPowerMode, hasAudio: !audio.isEmpty,
+                            photoSide: photo.count == 256 * 256 * 4 ? 256 : 384, changingPixels: fresh, stagedPhoto: staged)
         try JSONEncoder().encode(report).write(to: destination, options: .atomic)
     }
     #endif

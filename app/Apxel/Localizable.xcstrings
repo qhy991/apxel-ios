@@ -2223,13 +2223,13 @@
         }
       }
     },
-    "Tap Follow up to include up to two previous exchanges. Changing attachments starts fresh. Audio limit is 30 seconds.": {
+    "Tap Follow up to include up to six previous exchanges. Changing attachments starts fresh. Audio limit is 30 seconds.": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点「追问」可带上最近两轮问答，更换附件会重置上下文。音频最长 30 秒。"
+            "value": "点「追问」可带上最近六轮问答，更换附件会重置上下文。音频最长 30 秒。"
           }
         }
       }
@@ -3891,6 +3891,160 @@
           "stringUnit": {
             "state": "translated",
             "value": "引擎写出的字节数"
+          }
+        }
+      }
+    },
+    "Fast photo mode · 256 px": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速看图 · 256 像素"
+          }
+        }
+      }
+    },
+    "Older messages were left out to fit the context window.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上下文空间有限，本次已省略较早的问答。"
+          }
+        }
+      }
+    },
+    "Live descriptions sample one frame at a time on this device. No video is saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机逐帧取样并描述画面，不保存视频。"
+          }
+        }
+      }
+    },
+    "Camera": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机"
+          }
+        }
+      }
+    },
+    "Use frame": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选取此帧"
+          }
+        }
+      }
+    },
+    "Describe live": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连续描述"
+          }
+        }
+      }
+    },
+    "Camera unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机暂不可用。"
+          }
+        }
+      }
+    },
+    "Allow camera access in Settings to use live descriptions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在设置中允许 Apxel 访问相机，以使用连续描述。"
+          }
+        }
+      }
+    },
+    "Live descriptions paused while this iPhone cools down.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机温度较高，已暂停连续描述。"
+          }
+        }
+      }
+    },
+    "Could not generate the voice preview.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法生成语音试听。"
+          }
+        }
+      }
+    },
+    "Could not start playback.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法开始播放。"
+          }
+        }
+      }
+    },
+    "Cancel voice preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消语音试听"
+          }
+        }
+      }
+    },
+    "Omni voice preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omni 原声试听"
+          }
+        }
+      }
+    },
+    "Experimental · First 6 seconds or less, in English or Chinese. Words may vary.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验功能 · 试听开头最多 6 秒，支持中文和英文，内容可能有出入。"
           }
         }
       }

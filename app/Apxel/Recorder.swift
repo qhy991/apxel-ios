@@ -23,7 +23,7 @@ final class Recorder {
         stop()
     }
 
-    func record(seconds: Int) async -> URL? {
+    func record(seconds: Int, onPrefix: ((Data) -> Void)? = nil) async -> URL? {
         guard !busy, RecordingPlan.accepts(seconds) else { return nil }
         busy = true
         cancelled = false
@@ -53,7 +53,7 @@ final class Recorder {
                 try? session.setActive(false, options: .notifyOthersOnDeactivation)
             }
             let audio = try AVAudioRecorder(url: plan.url, settings: [
-                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: session.sampleRate,
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: onPrefix == nil ? session.sampleRate : 16_000,
                 AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
                 AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
             ])
@@ -62,7 +62,16 @@ final class Recorder {
                 throw CocoaError(.fileWriteUnknown)
             }
             recording = true
+            var nextPrefix = 5.5
             while audio.isRecording {
+                if let onPrefix, audio.currentTime >= nextPrefix {
+                    nextPrefix += 5.12
+                    let url = plan.url
+                    let pcm = await Task.detached(priority: .utility) {
+                        (try? Data(contentsOf: url)).flatMap(RecordingPrefix.samples)
+                    }.value
+                    if let pcm, audio.isRecording, !cancelled { onPrefix(pcm) }
+                }
                 elapsed = Int(audio.currentTime)
                 try await Task.sleep(for: .milliseconds(100))
             }

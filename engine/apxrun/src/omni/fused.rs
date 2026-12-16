@@ -163,3 +163,71 @@ mod tests {
         Ok(())
     }
 }
+
+// Use one output row per SIMD group on iPhone. Reuse the pinned ApxInf shader and GGUF layout.
+pub(super) struct Decode(MetalKernel, Array);
+impl Decode {
+    pub fn new(s: &Stream) -> Result<Self> {
+        Ok(Self(
+            MetalKernel::new(
+                s,
+                "apxinf_kquant_matvec",
+                &["w", "x", "ids"],
+                &["out"],
+                include_str!("../../../apxinf/crates/apxinf-mlx/native/kquant_matvec.metal"),
+                include_str!("../../../apxinf/crates/apxinf-mlx/native/kquant.h"),
+            )?,
+            Array::from_i32(s, &[1], &[0])?,
+        ))
+    }
+    pub fn apply(&self, w: &apxinf_mlx::kquant::QMatrix, x: &Array) -> Result<Array> {
+        use apxinf_mlx::{
+            kquant::KQuant,
+            MlxDType::U8,
+            TemplateArg::{Bool, Int},
+        };
+        let sg = 4;
+        if w.input == 0
+            || w.input % 256 != 0
+            || w.out == 0
+            || w.input > 131072
+            || w.out > 131072
+            || w.bytes.shape() != [w.kind.row_bytes(w.input) * w.out]
+            || w.bytes.dtype() != U8
+            || x.shape() != [1, w.input]
+            || x.dtype() != BF16
+        {
+            return Err(Error::Contract("invalid decode matrix"));
+        }
+        let kind = match w.kind {
+            KQuant::Q3K => 11,
+            KQuant::Q4K => 12,
+            KQuant::Q6K => 14,
+        };
+        // SAFETY: one full activation, exactly out contiguous block rows. R is 1,
+        // the shader guards excess SIMD groups and GATHER is disabled.
+        let y = unsafe {
+            self.0.call(
+                &[w.bytes.clone(), x.clone(), self.1.clone()],
+                &[(&[1, w.out], BF16)],
+                [w.out.div_ceil(sg) * 32 * sg, 1, 1],
+                [32 * sg, 1, 1],
+                &[
+                    ("KIND", Int(kind)),
+                    ("NB", Int((w.input / 256) as i32)),
+                    ("OUT", Int(w.out as i32)),
+                    ("STRIDE", Int(0)),
+                    ("OFFSET", Int(0)),
+                    ("EXPERTS", Int(1)),
+                    ("R", Int(1)),
+                    ("SG", Int(sg as i32)),
+                    ("MT", Int(1)),
+                    ("GATHER", Bool(false)),
+                    ("TOPK", Int(1)),
+                    ("BCAST", Bool(false)),
+                ],
+            )?
+        };
+        Ok(y.into_iter().next().unwrap())
+    }
+}

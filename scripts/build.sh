@@ -2,11 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$PWD/.build/DerivedData"
-args=(-project app/Apxel.xcodeproj -scheme Apxel -configuration Debug -derivedDataPath "$out")
+config="${CONFIGURATION:-Debug}"
+case "$config" in Debug|Release) ;; *) echo "Expected Debug or Release" >&2; exit 64 ;; esac
+args=(-project app/Apxel.xcodeproj -scheme Apxel -configuration "$config" -derivedDataPath "$out")
+if [[ "${OMNI_BENCH:-0}" == 1 ]]; then
+    args+=('OTHER_SWIFT_FLAGS=$(inherited) -D OMNI_BENCH')
+fi
 case "${1:-sim}" in
     sim)
         xcodebuild "${args[@]}" -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build
-        echo "$out/Build/Products/Debug-iphonesimulator/Apxel.app"
+        echo "$out/Build/Products/$config-iphonesimulator/Apxel.app"
         ;;
     ios)
         : "${DEVELOPMENT_TEAM:?Set your Apple team ID}"
@@ -18,7 +23,7 @@ case "${1:-sim}" in
             exit 1
         fi
         ./scripts/bootstrap.sh
-        app="$out/Build/Products/Debug-iphoneos/Apxel.app"
+        app="$out/Build/Products/$config-iphoneos/Apxel.app"
         xcodebuild "${args[@]}" -sdk iphoneos -destination 'generic/platform=iOS' \
             -allowProvisioningUpdates DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" APXEL_LIBAPXRUN="$library" build

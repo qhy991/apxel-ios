@@ -16,10 +16,13 @@ Apxel 是一款用 SwiftUI 开发的本地推理应用，支持 iOS 17.4 及以�
 
 1. 在 iPhone 的「部署」页选择 **Omni → 下载模型**。三份文件共 1.41 GB，默认使用魔搭 ModelScope，也可以切换到 Hugging Face。
 2. 点击「打开 Omni」，选择「让 Omni 看看 Apxel 的图标」，然后发送预填的问题。示例使用内置图标，无需打开相册。
-3. 选择照片，再录制或导入一段最长 30 秒的音频。试着问「录音里说的是照片中的哪个部分？」保留附件可直接发起独立提问。点击「追问」会带上最近两轮问答，展开「查看上下文」即可核对。更换附件会清空上下文。
+3. 选择照片，再录制或导入一段最长 30 秒的音频。试着问「录音里说的是照片中的哪个部分？」保留附件可直接发起独立提问。点击「追问」最多带上最近六轮问答，超出上下文预算时会提示已省略早期消息，展开「查看上下文」即可核对。更换附件会清空上下文。
 4. 点击回答旁边的扬声器，使用 iOS 系统语音朗读，再次点击即可停止。
 
-**当前范围** · LFM3-Omni-2B 可同时处理一张照片、一段音频和文字。应用保留图片比例，将其缩放到 384 × 384 的画布中，每次最多生成 192 个文本 token。模型输出为文字，暂不支持视频输入。扬声器使用 iOS 语音合成。如需使用 Qwen3-TTS，请打开单独的语音合成页面。已在 iPhone 17 Pro 上验证图片问答、图片与音频联合问答，以及重复使用相同附件。模拟器可以验证安装流程和界面。
+4. 想看眼前的场景时，点「相机」。用「选取此帧」将一张照片带回问答，或主动开启「连续描述」。每次回答结束后等待两秒，再取最新画面。相机不保存视频，各帧独立处理，暂不支持视频文件和跨帧动作分析。
+5. 对回答点扬声器可用 iOS 朗读全文。点「Omni 原声试听」可用现有 GGUF 合成开头一小段中英文语音，最多 80 个字符、6 秒，生成内容可能有出入。此功能为实验性，另有独立的 Qwen3-TTS 页面。
+
+**图片与录音** · Omni 每次可同时处理一张图片、一段音频和文字，最多生成 192 个文本 token。默认将图片等比缩放到 384 × 384 画布。添加图片前打开「快速看图」可使用 256 × 256，细小文字和纹理可能丢失。连续描述使用快速模式。模拟器用于检查安装流程和界面，推理需要真机。
 
 ## 在模拟器上预览
 
@@ -79,15 +82,31 @@ xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID"
 
 ## Omni 推理实现
 
-Swift 在本地准备照片和 16 kHz 单声道音频。[OmniSession](app/Apxel/OmniSession.swift) 使用对话模型共用的引擎线程调用 [Rust 桥接层](engine/apxrun/src/omni)。[ApxInf Metal](https://github.com/qhy991/apxinf-metal) 负责 GGUF 读取、权重映射和 Q4_K、Q6_K 计算。首次使用附件时才加载多模态投影文件。
+Swift 在本地准备照片和 16 kHz 单声道音频。[OmniSession](app/Apxel/OmniSession.swift) 使用对话模型共用的引擎线程调用 [Rust 桥接层](engine/apxrun/src/omni)。[ApxInf Metal](https://github.com/qhy991/apxinf-metal) 负责 GGUF 读取、权重映射和 Q4_K、Q6_K 计算。首次使用媒体或原声试听时按需映射多模态投影文件。
 
 固定版本的 ApxInf 已有与 [MetalInfer](https://github.com/qhy991/metalinfer) 共用的因果深度卷积和半维配对 RoPE 着色器，构建时无需额外拉取算子仓库。[QK 融合算子](engine/apxrun/src/omni/fused.rs) 为 16 个查询头和 4 个键头合并了 RMS 归一化与旋转位置编码。测试逐字节对比其 BF16 输出与原始 ApxInf 算子的结果。
 
-打开 Omni 时，引擎线程会提前准备文本模型权重。连续使用相同附件时，应用会复用附件编码和对应的解码器前缀，每次提问单独预分配 KV 缓存。关闭页面会释放模型和附件缓存。长音频按每块 512 帧分块降采样，块之间保留重叠区域。
+打开 Omni 时预加载文本权重。选定单张照片后，应用可在输入问题时提前处理图片。每次提交都会核对附件字节，只有内容一致才复用媒体前缀。历史文字最多使用 1280 个 token，包含本轮问题和模板。生成时滑动注意力层只需保留预填充末尾的 255 个位置，全局层仍保留完整 KV。单 token 解码直接使用 ApxInf 量化算子，每个 SIMD 组处理一个输出行。
+
+录音中的 WAV 如果可读，应用会提前计算完整的 512 帧片段，包含频谱和卷积降采样。结束后会核对实际音频，必要时从头计算，再执行整段注意力。低电量模式或设备温度过高时，应用跳过提前处理。关闭页面或进入后台时释放模型和附件缓存。
+
+[原生语音实现](engine/apxrun/src/omni/voice.rs) 按 [LiquidAI 的语音合成格式](https://huggingface.co/LiquidAI/LFM3-Omni-2B) 生成 12 路码本，再用同一份投影文件中的波形解码器合成 24 kHz 单声道音频。试听在内存中完成，无需下载额外权重。
 
 在真机 Debug 版中，安装模型后使用启动参数 `--model lfm3-omni-2b-q4-k-m --omni --smoke-omni` 可以自动询问图标内容。准备好自己的 `Documents/omni-sample.wav` 后再加上 `--smoke-omni-audio` 就能验证图音联合输入。使用 `--smoke-omni-followup` 可测试能否在追问中记住首个问题提及的项目名。测试不会启动麦克风。
 
 追加 `--bench-omni` 可在同一会话运行 11 次。测试期间禁用预加载，第一轮包含模型加载，后续 10 轮复用附件前缀，每轮独立计算问题和回答。结果保存在应用容器的 `Library/Caches/omni-benchmark.json`。首个 token 计时从提交推理请求开始，包含排队和模型加载，不含图片缩放与音频重采样。解码速度按首个 token 后生成的 token 数除以剩余用时计算。每隔约 50 毫秒采样一次进程的 `phys_footprint`，短时峰值可能被漏掉。
+
+### Release 真机验证
+
+签名变量设置完成后，运行 `CONFIGURATION=Release OMNI_BENCH=1 ./scripts/build.sh ios`。安装 `Release-iphoneos` 目录中的应用，沿用上面的启动参数。常规 Release 构建省略 `OMNI_BENCH`，不含自动测试入口。
+
+| 追加参数 | 验证内容 |
+| --- | --- |
+| `--bench-omni --bench-new-photos` | 每次改动图标角落的一个像素，强制重新编码。再加 `--bench-fast` 使用 256 像素 |
+| `--bench-omni --bench-stage` | 单图提前准备。把 `preparationSeconds` 与 `firstSeconds` 相加可得两段合计时间 |
+| `--bench-omni --bench-sustained` | 最多 100 轮，达到 serious 热状态即停止后续轮次 |
+| `--smoke-omni-audio --smoke-stream` | 使用已有 WAV 模拟逐步到达的录音，建议至少 6 秒 |
+| `--smoke-voice` | 生成英文短句并转写，不播放。加 `--zh-voice` 改用中文 |
 
 ## 开发与隐私
 

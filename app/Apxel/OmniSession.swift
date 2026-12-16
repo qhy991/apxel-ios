@@ -46,6 +46,7 @@ final class OmniReader: NSObject, AVSpeechSynthesizerDelegate {
 
 struct OmniAnswer: Sendable {
     let text: String
+    let omitted: Int
     let tokens: Int
     let first: TimeInterval
     let elapsed: TimeInterval
@@ -79,7 +80,8 @@ private final class OmniStream: @unchecked Sendable {
 #endif
 
 actor OmniMedia {
-    func downsample(_ data: Data) throws -> Data {
+    func downsample(_ data: Data, side: Int = 384) throws -> Data {
+        precondition(side == 256 || side == 384)
         // Decode at the size we feed to the vision encoder. Respect camera orientation.
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -90,19 +92,19 @@ actor OmniMedia {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
         else { throw CocoaError(.fileReadCorruptFile) }
-        var pixels = Data(count: 384 * 384 * 4)
+        var pixels = Data(count: side * side * 4)
         try pixels.withUnsafeMutableBytes { bytes in
-            guard let canvas = CGContext(data: bytes.baseAddress, width: 384, height: 384,
-                    bitsPerComponent: 8, bytesPerRow: 384 * 4, space: CGColorSpaceCreateDeviceRGB(),
+            guard let canvas = CGContext(data: bytes.baseAddress, width: side, height: side,
+                    bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             canvas.interpolationQuality = .high
             canvas.setFillColor(gray: 0.5, alpha: 1)
-            canvas.fill(CGRect(x: 0, y: 0, width: 384, height: 384))
-            let scale = 384.0 / CGFloat(max(thumb.width, thumb.height))
+            canvas.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            let scale = CGFloat(side) / CGFloat(max(thumb.width, thumb.height))
             let w = CGFloat(thumb.width) * scale, h = CGFloat(thumb.height) * scale
-            canvas.draw(thumb, in: CGRect(x: (384 - w)/2, y: (384 - h)/2, width: w, height: h))
+            canvas.draw(thumb, in: CGRect(x: (CGFloat(side) - w)/2, y: (CGFloat(side) - h)/2, width: w, height: h))
         }
         return pixels
     }
@@ -149,12 +151,73 @@ final class OmniSession: @unchecked Sendable {
         #endif
     }
 
+    // Speculation is best effort. The engine always rechecks the bytes on ask.
+    func stage(on engine: ApxEngine, folder: URL, data: Data, image: Bool) async {
+        #if APXEL_ENGINE
+        guard let engine = engine as? ApxEngineThread,
+              let file = ModelManifest.lfm3Omni.file(.projector), !Task.isCancelled else { return }
+        let stream = OmniStream { _ in }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                engine.onEngineThread { [self] in
+                    defer { done.resume() }
+                    guard let pointer, !stream.cancelled.withLock({ $0 }) else { return }
+                    data.withUnsafeBytes { bytes in
+                        _ = apx_omni_stage(pointer, folder.appendingPathComponent(file.path).path,
+                            bytes.bindMemory(to: UInt8.self).baseAddress, data.count, image, { _, _, raw in
+                                guard let raw else { return false }
+                                return !Unmanaged<OmniStream>.fromOpaque(raw).takeUnretainedValue().cancelled.withLock { $0 }
+                            }, Unmanaged.passUnretained(stream).toOpaque())
+                    }
+                }
+            }
+        } onCancel: {
+            stream.cancelled.withLock { $0 = true }
+        }
+        #endif
+    }
+
     func releaseModel(on engine: ApxEngine) {
         #if APXEL_ENGINE
         (engine as? ApxEngineThread)?.onEngineThread { [self] in
             apx_omni_free(pointer)
             pointer = nil
         }
+        #endif
+    }
+
+    func voice(on engine: ApxEngine, folder: URL, text: String) async throws -> Data {
+        #if APXEL_ENGINE
+        guard let engine = engine as? ApxEngineThread,
+              let weights = ModelManifest.lfm3Omni.file(.weights),
+              let projector = ModelManifest.lfm3Omni.file(.projector) else { throw EngineError.unavailable }
+        let stream = OmniStream { _ in }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                engine.onEngineThread { [self] in
+                    guard !stream.cancelled.withLock({ $0 }) else {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    if pointer == nil { pointer = apx_omni_create() }
+                    let code = apx_omni_voice(pointer, folder.appendingPathComponent(weights.path).path,
+                        folder.appendingPathComponent(projector.path).path, text, { piece, size, context in
+                            guard let context else { return false }
+                            let output = Unmanaged<OmniStream>.fromOpaque(context).takeUnretainedValue()
+                            if output.cancelled.withLock({ $0 }) { return false }
+                            if let piece { output.bytes = Data(bytes: piece, count: size) }
+                            return true
+                        }, Unmanaged.passUnretained(stream).toOpaque())
+                    if code == 1 { continuation.resume(throwing: CancellationError()) }
+                    else if code == 0, stream.bytes.count > 44 { continuation.resume(returning: stream.bytes) }
+                    else { continuation.resume(throwing: EngineError.refused(word("Could not generate the voice preview."))) }
+                }
+            }
+        } onCancel: {
+            stream.cancelled.withLock { $0 = true }
+        }
+        #else
+        throw EngineError.unavailable
         #endif
     }
 
@@ -189,38 +252,45 @@ final class OmniSession: @unchecked Sendable {
             throw EngineError.notOpen
         }
         if pointer == nil { pointer = apx_omni_create() }
-        let context = String(decoding: try JSONEncoder().encode(history), as: UTF8.self)
-        let code = photo.withUnsafeBytes { picture in
-            sound.withUnsafeBytes { audio in
-                apx_omni_ask_with_history(pointer, folder.appendingPathComponent(weights.path).path,
-                             folder.appendingPathComponent(projector.path).path, question, context,
-                             picture.bindMemory(to: UInt8.self).baseAddress, photo.count,
-                             audio.bindMemory(to: UInt8.self).baseAddress, sound.count,
-                             Int32(limit), { piece, n, raw in
-                    guard let raw else { return false }
-                    let output = Unmanaged<OmniStream>.fromOpaque(raw).takeUnretainedValue()
-                    if output.cancelled.withLock({ $0 }) { return false }
-                    if let piece {
-                        output.append(piece, n)
-                    }
-                    return true
-                }, Unmanaged.passUnretained(stream).toOpaque())
+        var omitted = 0
+        while true {
+            let context = String(decoding: try JSONEncoder().encode(Array(history.dropFirst(omitted))), as: UTF8.self)
+            let code = photo.withUnsafeBytes { picture in
+                sound.withUnsafeBytes { audio in
+                    apx_omni_ask_with_history(pointer, folder.appendingPathComponent(weights.path).path,
+                                 folder.appendingPathComponent(projector.path).path, question, context,
+                                 picture.bindMemory(to: UInt8.self).baseAddress, photo.count,
+                                 audio.bindMemory(to: UInt8.self).baseAddress, sound.count,
+                                 Int32(limit), { piece, n, raw in
+                        guard let raw else { return false }
+                        let output = Unmanaged<OmniStream>.fromOpaque(raw).takeUnretainedValue()
+                        if output.cancelled.withLock({ $0 }) { return false }
+                        if let piece {
+                            output.append(piece, n)
+                        }
+                        return true
+                    }, Unmanaged.passUnretained(stream).toOpaque())
+                }
             }
-        }
-        switch code {
-        case 0: break
-        case 1: throw CancellationError()
-        case 2:
-            apx_omni_free(pointer)
-            pointer = nil
-            throw EngineError.refused(word("Omni could not load. Check the model files and available memory."))
-        case 3: throw EngineError.refused(word("Unable to process the attachment. Try a different photo or audio clip."))
-        case 4: throw EngineError.refused(word("Shorten the question or audio, and remove special model tokens."))
-        default: throw EngineError.refused(word("Omni could not generate an answer."))
+            switch code {
+            case 0: break
+            case 6 where omitted < history.count:
+                omitted += 1
+                continue
+            case 1: throw CancellationError()
+            case 2:
+                apx_omni_free(pointer)
+                pointer = nil
+                throw EngineError.refused(word("Omni could not load. Check the model files and available memory."))
+            case 3: throw EngineError.refused(word("Unable to process the attachment. Try a different photo or audio clip."))
+            case 4: throw EngineError.refused(word("Shorten the question or audio, and remove special model tokens."))
+            default: throw EngineError.refused(word("Omni could not generate an answer."))
+            }
+            break
         }
         let result = String(decoding: stream.bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !result.isEmpty else { throw EngineError.refused(word("Omni could not generate an answer.")) }
-        return OmniAnswer(text: result, tokens: stream.count, first: stream.first ?? 0,
+        return OmniAnswer(text: result, omitted: omitted, tokens: stream.count, first: stream.first ?? 0,
                           elapsed: ProcessInfo.processInfo.systemUptime - stream.start)
     }
     #endif

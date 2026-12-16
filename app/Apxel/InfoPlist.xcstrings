@@ -34,6 +34,23 @@
           }
         }
       }
+    },
+    "NSCameraUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel uses the camera for on-device scene descriptions and photos you attach to questions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel 用相机在本机描述画面，也可选取一帧作为问题的配图。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

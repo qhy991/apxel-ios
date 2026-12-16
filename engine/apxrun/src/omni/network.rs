@@ -12,11 +12,14 @@ use std::{collections::HashMap, path::Path};
 
 pub(super) struct Network {
     pub stream: Stream,
-    quant: KQuantKernels,
+    pub(super) quant: KQuantKernels,
+    decode: super::fused::Decode,
     matrices: HashMap<String, QMatrix>,
     dense: HashMap<String, A>,
     conv: CausalDepthwiseConv,
     text_qk: super::fused::QkRope,
+    speech_rope: HalfSplitRope,
+    wave_rope: HalfSplitRope,
     audio_rope: HalfSplitRope,
     vision_rope: MropeHalfSplitRope,
 }
@@ -29,6 +32,7 @@ struct State {
 pub(super) struct Cache {
     layers: [State; 24],
     offset: usize,
+    local_origin: usize,
     capacity: usize,
 }
 
@@ -37,20 +41,49 @@ impl Cache {
         self.capacity = self.offset + prompt_rows + limit;
     }
 
+    // After saving the media snapshot, the next token needs only 255 past
+    // keys on sliding layers. Keep RoPE positions absolute on every layer.
+    pub fn compact_for_decode(&mut self) -> Result<()> {
+        if self.offset <= 256 || self.local_origin != 0 {
+            return Ok(());
+        }
+        self.local_origin = self.offset - 255;
+        for layer in self.layers.iter_mut().step_by(4) {
+            if let Some((key, value)) = &mut layer.kv {
+                let compact = |a: &A| {
+                    a.slice_axis(2, self.local_origin, self.capacity)?
+                        .contiguous()
+                };
+                *key = compact(key)?;
+                *value = compact(value)?;
+            }
+        }
+        Ok(())
+    }
+
     // Only called after the first, full prefill. The snapshot ends before any
     // question text. MLX slices share storage and updates return new arrays.
     pub fn prefix(&self, end: usize) -> Result<Self> {
-        if end == 0 || end >= self.offset {
+        if end == 0 || end > self.offset {
             return Err(Error::Contract("invalid Omni media boundary"));
         }
         let mut snapshot = Self::default();
         snapshot.offset = end;
         for (layer, dst) in self.layers.iter().zip(&mut snapshot.layers) {
             if let Some((k, v)) = &layer.kv {
-                dst.kv = Some((k.slice_axis(2, 0, end)?, v.slice_axis(2, 0, end)?));
+                let snapshot = |a: &A| {
+                    let view = a.slice_axis(2, 0, end)?;
+                    if self.offset > 256 {
+                        view.contiguous()
+                    } else {
+                        Ok(view)
+                    }
+                };
+                dst.kv = Some((snapshot(k)?, snapshot(v)?));
             }
             if let Some(bx) = &layer.history {
-                dst.history = Some(bx.slice_axis(0, end.saturating_sub(6), end)?);
+                // A view would keep the entire prompt activation alive.
+                dst.history = Some(bx.slice_axis(0, end.saturating_sub(6), end)?.copy()?);
             }
         }
         Ok(snapshot)
@@ -62,6 +95,8 @@ pub(super) enum Tower {
     Text,
     Vision,
     Audio,
+    Depth,
+    Wave,
 }
 use Tower::*;
 
@@ -75,14 +110,18 @@ struct Positions {
     base: usize,
     capacity: usize,
     index: Option<A>,
+    local_index: Option<(usize, A)>,
 }
 impl Network {
     pub fn new() -> Result<Self> {
         let stream = Stream::metal(0)?;
         Ok(Self {
             quant: KQuantKernels::new(&stream)?,
+            decode: super::fused::Decode::new(&stream)?,
             conv: CausalDepthwiseConv::new(&stream)?,
             text_qk: super::fused::QkRope::new(&stream)?,
+            speech_rope: HalfSplitRope::new(&stream, 32)?,
+            wave_rope: HalfSplitRope::new(&stream, 64)?,
             audio_rope: HalfSplitRope::new(&stream, 96)?,
             vision_rope: MropeHalfSplitRope::new(&stream, 64)?,
             stream,
@@ -92,20 +131,28 @@ impl Network {
     }
 
     pub fn load(&mut self, path: &Path, media: bool) -> Result<()> {
+        self.load_tensors(path, media, false)
+    }
+    pub fn load_voice(&mut self, path: &Path) -> Result<()> {
+        self.load_tensors(path, true, true)
+    }
+    fn load_tensors(&mut self, path: &Path, media: bool, voice: bool) -> Result<()> {
         let index = apxinf_loader::gguf::index(path).map_err(Error::Other)?;
         let (bytes, _) = A::map_file(&self.stream, path, 0, index.mmap.len() as u64)?;
         for t in &index.tensors {
-            if t.name.starts_with("a.gen.") {
+            if t.name.starts_with("a.gen.") != voice {
                 continue;
-            } // text output only
+            }
             let key = t
                 .name
                 .strip_suffix(".weight")
                 .unwrap_or(&t.name)
                 .to_string();
             if let Some(kind) = KQuant::from_ggml(t.ggml_type) {
-                let [input, out] = *t.ne.as_slice() else {
-                    return Err(Error::Contract("expected a matrix"));
+                let (input, out) = match t.ne.as_slice() {
+                    [i, o] => (*i, *o),
+                    [1024, 2017, 12] if key == "a.gen.code.embd" => (1024, 2017 * 12),
+                    _ => return Err(Error::Contract("expected a matrix")),
                 };
                 if input % 256 != 0 || input > 131072 || out > 131072 {
                     return Err(Error::Contract("bad matrix shape"));
@@ -141,10 +188,16 @@ impl Network {
                 self.dense.insert(key, a.cast(BF16)?);
             }
         }
-        self.matrix(if media { "mm.0" } else { "token_embd" })?;
+        self.matrix(if voice {
+            "a.gen.code.proj_in"
+        } else if media {
+            "mm.0"
+        } else {
+            "token_embd"
+        })?;
         Ok(())
     }
-    fn matrix(&self, k: &str) -> Result<&QMatrix> {
+    pub(super) fn matrix(&self, k: &str) -> Result<&QMatrix> {
         self.matrices
             .get(k)
             .ok_or_else(|| Error::Other(format!("missing {k}")))
@@ -155,6 +208,9 @@ impl Network {
             .ok_or_else(|| Error::Other(format!("missing {k}")))
     }
     pub fn linear(&self, x: &A, k: &str) -> Result<A> {
+        if x.shape()[0] == 1 {
+            return self.decode.apply(self.matrix(k)?, x);
+        }
         self.quant.matmul(self.matrix(k)?, x)
     }
     pub fn norm(&self, x: &A, k: &str) -> Result<A> {
@@ -185,11 +241,12 @@ impl Network {
             )
         };
         if tower == Vision {
+            let side = if n == 256 { 16 } else { 24 };
             // Raster order. Each half of a rotary pair uses the same spatial axis.
             let mut ids = vec![0; 3 * n];
             for i in 0..n {
-                ids[i] = (i / 24) as i32;
-                ids[n + i] = (i % 24) as i32
+                ids[i] = (i / side) as i32;
+                ids[n + i] = (i % side) as i32
             }
             let f = freq(16, 1e6, 16)?;
             return Ok(Positions {
@@ -202,6 +259,7 @@ impl Network {
                 base: 0,
                 capacity: 0,
                 index: None,
+                local_index: None,
             });
         }
         let ids = A::from_i32(
@@ -209,7 +267,11 @@ impl Network {
             &[1, n],
             &(base as i32..(base + n) as i32).collect::<Vec<_>>(),
         )?;
-        let window = if tower == Audio { 32 } else { 256 };
+        let window = match tower {
+            Audio => 32,
+            Wave => 30,
+            _ => 256,
+        };
         // A resumed prompt has n query rows but base+n keys. Row zero
         // can see every media token and its own key, never a future question token.
         let end = base + n;
@@ -237,7 +299,11 @@ impl Network {
         } else {
             causal.clone()
         };
-        let (freq, local_freq) = if tower == Audio {
+        let (freq, local_freq) = if tower == Depth {
+            (freq(16, 1e6, 16)?, None)
+        } else if tower == Wave {
+            (freq(32, 1e6, 32)?, None)
+        } else if tower == Audio {
             (freq(48, 1e6, 48)?, None)
         } else {
             (freq(64, 1e6, 32)?, Some(freq(64, 1e4, 64)?))
@@ -252,6 +318,7 @@ impl Network {
             base,
             capacity: 0,
             index: None,
+            local_index: None,
         })
     }
 
@@ -268,6 +335,8 @@ impl Network {
             Text => (16, 4, 128),
             Vision => (16, 8, 64),
             Audio => (8, 4, 96),
+            Depth => (32, 8, 32),
+            Wave => (8, 2, 64),
         };
         let n = x.shape()[0];
         let project = |suffix: &str| self.linear(x, &format!("{b}.attn_{suffix}"));
@@ -286,7 +355,11 @@ impl Network {
         } else {
             let rotate = |a: A, w: &A, heads: usize| {
                 let y = layout(a, heads)?.fast_rms_norm(w, 1e-5)?;
-                if tower == Audio {
+                if tower == Depth {
+                    self.speech_rope.call(&y, &pos.ids, &pos.freq)
+                } else if tower == Wave {
+                    self.wave_rope.call(&y, &pos.ids, &pos.freq)
+                } else if tower == Audio {
                     self.audio_rope.call(&y, &pos.ids, &pos.freq)
                 } else {
                     self.vision_rope
@@ -297,14 +370,19 @@ impl Network {
         };
         let mut v = layout(project("v")?, kv)?;
         if tower == Text {
-            let end = pos.base + n;
+            let (origin, index) = match (&pos.local_index, local) {
+                (Some((start, index)), true) => (*start, Some(index)),
+                _ => (0, pos.index.as_ref()),
+            };
+            let base = pos.base - origin;
+            let end = base + n;
             let start = if local && n == 1 {
                 end.saturating_sub(256)
             } else {
                 0
             };
             let append = |prev: Option<&A>, rows: &A| -> Result<A> {
-                if let (Some(buf), Some(index)) = (prev, &pos.index) {
+                if let (Some(buf), Some(index)) = (prev, index) {
                     if buf.shape()[2] >= end {
                         // MLX can donate an unaliased buffer. A shared media
                         // snapshot has only base rows and never takes this branch.
@@ -312,12 +390,12 @@ impl Network {
                     }
                 }
                 let joined = if let Some(buf) = prev {
-                    A::concat(&[&buf.slice_axis(2, 0, pos.base)?, rows], 2)?
+                    A::concat(&[&buf.slice_axis(2, 0, base)?, rows], 2)?
                 } else {
                     rows.clone()
                 };
-                if pos.capacity > end {
-                    joined.pad(&[0; 4], &[0, 0, pos.capacity - end, 0])
+                if pos.capacity > origin + end {
+                    joined.pad(&[0; 4], &[0, 0, pos.capacity - origin - end, 0])
                 } else {
                     Ok(joined)
                 }
@@ -329,7 +407,7 @@ impl Network {
             v = values.slice_axis(2, start, end)?;
             state.kv = Some((keys, values));
         }
-        let mask = if local || tower == Audio {
+        let mask = if local || matches!(tower, Audio | Wave) {
             pos.mask.as_ref()
         } else {
             pos.causal.as_ref()
@@ -339,12 +417,12 @@ impl Network {
                 &k,
                 &v,
                 1. / (d as f32).sqrt(),
-                tower != Vision && n > 1 && mask.is_none(),
+                !matches!(tower, Vision | Depth) && n > 1 && mask.is_none(),
                 mask,
             )?
             .transpose(&[0, 2, 1, 3])?
             .reshape(&[n, h, d])?;
-        if tower == Text {
+        if matches!(tower, Text | Depth | Wave) {
             y = y.mul(
                 &self
                     .linear(x, &format!("{b}.attn_gate"))?
@@ -363,7 +441,8 @@ impl Network {
     fn convolution(&self, x: &A, b: &str, tower: Tower, state: &mut State) -> Result<A> {
         let (input, kernel, out) = match tower {
             Text => ("shortconv.in_proj", "shortconv.conv", "shortconv.out_proj"),
-            Audio => ("conv_pw1", "conv_dw", "conv_pw2"),
+            Depth => return Err(Error::Contract("unexpected codec convolution")),
+            Audio | Wave => ("conv_pw1", "conv_dw", "conv_pw2"),
             Vision => ("conv2d_in_proj", "conv2d_spatial", "conv2d_out_proj"),
         };
         let (n, d) = (x.shape()[0], x.shape()[1]);
@@ -373,7 +452,8 @@ impl Network {
             .mul(&parts.slice_axis(1, 2 * d, 3 * d)?)?;
         let w = self.tensor(&format!("{b}.{kernel}"))?;
         let y = if tower == Vision {
-            bx.reshape(&[1, 24, 24, d])?
+            let side = if n == 256 { 16 } else { 24 };
+            bx.reshape(&[1, side, side, d])?
                 .conv2d(&w.transpose(&[0, 2, 3, 1])?, [1; 2], [1; 2], [1; 2], d)?
                 .reshape(&[n, d])?
         } else {
@@ -399,6 +479,21 @@ impl Network {
     }
     pub fn run(
         &self,
+        x: A,
+        tower: Tower,
+        cache: &mut Cache,
+        active: &dyn Fn() -> bool,
+    ) -> Result<A> {
+        let x = self.hidden(x, tower, cache, active)?;
+        if tower == Text {
+            self.linear(&x, "token_embd")
+        } else {
+            Ok(x)
+        }
+    }
+
+    pub fn hidden(
+        &self,
         mut x: A,
         tower: Tower,
         cache: &mut Cache,
@@ -408,11 +503,24 @@ impl Network {
             Text => ("", 24),
             Vision => ("v.", 14),
             Audio => ("a.", 17),
+            Depth => ("a.gen.code.", 3),
+            Wave => ("a.gen.wav.tfm.", 8),
         };
         let n = x.shape()[0];
         let mut pos = self.positions(tower, n, cache.offset)?;
         if tower == Text {
             pos.capacity = cache.capacity;
+            if cache.local_origin != 0 {
+                if n != 1 {
+                    return Err(Error::Contract("compacted KV is decode-only"));
+                }
+                let index = A::from_i32(
+                    &self.stream,
+                    &[1],
+                    &[(cache.offset - cache.local_origin) as i32],
+                )?;
+                pos.local_index = Some((cache.local_origin, index));
+            }
             if n == 1 {
                 pos.index = Some(pos.ids.reshape(&[1])?);
             }
@@ -434,6 +542,9 @@ impl Network {
             if tower == Text {
                 y = self.norm(&y, &format!("{b}.post_attention_norm"))?
             }
+            if tower == Wave {
+                y = self.norm(&y, &format!("{b}.attn_post_norm"))?;
+            }
             x = x.add(&y)?;
             let z = self.norm(&x, &format!("{b}.{ln2}"))?;
             let gate = self.linear(&z, &format!("{b}.ffn_gate"))?;
@@ -445,6 +556,9 @@ impl Network {
             if tower == Text {
                 ff = self.norm(&ff, &format!("{b}.post_ffw_norm"))?
             }
+            if tower == Wave {
+                ff = self.norm(&ff, &format!("{b}.ffn_post_norm"))?;
+            }
             x = x.add(&ff)?;
             if n > 16 && i % 4 == 3 {
                 x.eval()?;
@@ -455,12 +569,63 @@ impl Network {
         }
         cache.offset += n;
         match tower {
-            Text => self.linear(
-                &self.norm(&x.slice_axis(0, n - 1, n)?, "output_norm")?,
-                "token_embd",
-            ),
+            Text => self.norm(&x.slice_axis(0, n - 1, n)?, "output_norm"),
             Audio => self.norm(&x, "a.post_ln"),
             Vision => Ok(x),
+            Depth | Wave => self.norm(&x, &format!("{prefix}output_norm")),
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires verified GGUF weights and Apple GPU"]
+fn sliding_kv_preserves_logits() -> Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var_os("APX_OMNI_DIR").unwrap());
+    let mut net = Network::new()?;
+    net.load(&dir.join("LFM3-Omni-2B-Q4_K_M.gguf"), false)?;
+    let mut full = Cache::default();
+    full.reserve(544, 5);
+    net.run(net.embed(&[123; 544])?, Text, &mut full, &|| true)?
+        .eval()?;
+    let mut short = full.clone();
+    short.compact_for_decode()?;
+    assert_eq!(short.layers[4].kv.as_ref().unwrap().0.shape()[2], 260);
+    assert_eq!(short.layers[2].kv.as_ref().unwrap().0.shape()[2], 549);
+    for id in [124, 98, 76, 504, 77] {
+        let x = net.embed(&[id])?;
+        let baseline = net.run(x.clone(), Text, &mut full, &|| true)?.to_bytes()?;
+        let actual = net.run(x, Text, &mut short, &|| true)?.to_bytes()?;
+        assert!(actual == baseline, "logits differ at token {id}");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires verified GGUF weights and Apple GPU"]
+fn mobile_matvec_matches_apxinf() -> Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var_os("APX_OMNI_DIR").unwrap());
+    let mut net = Network::new()?;
+    net.load(&dir.join("LFM3-Omni-2B-Q4_K_M.gguf"), false)?;
+    for name in [
+        "blk.0.ffn_gate",
+        "blk.0.ffn_down",
+        "blk.2.attn_q",
+        "token_embd",
+    ] {
+        let w = net.matrix(name)?;
+        let input = A::from_f32(
+            &net.stream,
+            &[1, w.input],
+            &(0..w.input)
+                .map(|i| ((i * 19) % 53) as f32 / 26.0 - 1.0)
+                .collect::<Vec<_>>(),
+        )?
+        .cast(BF16)?;
+        let expected = net.quant.matmul(w, &input)?.to_bytes()?;
+        let actual = net.linear(&input, name)?.to_bytes()?;
+        assert!(actual == expected, "{name}");
+    }
+    Ok(())
 }

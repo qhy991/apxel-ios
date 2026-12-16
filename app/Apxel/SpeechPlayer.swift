@@ -17,21 +17,31 @@ final class SpeechPlayer: NSObject, AVAudioPlayerDelegate {
     @ObservationIgnored private var player: AVAudioPlayer?
 
     func play(_ url: URL) {
+        play { try AVAudioPlayer(contentsOf: url) }
+    }
+
+    func play(data: Data) {
+        play { try AVAudioPlayer(data: data) }
+    }
+
+    private func play(_ makePlayer: () throws -> AVAudioPlayer) {
         stop()
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .spokenAudio)
             try session.setActive(true)
-            let audio = try AVAudioPlayer(contentsOf: url)
+            let audio = try makePlayer()
             audio.delegate = self
             guard audio.play() else {
-                failure = "the system did not start playing \(url.lastPathComponent)"
+                stop()
+                failure = word("Could not start playback.")
                 return
             }
             player = audio
             isPlaying = true
             failure = nil
         } catch {
+            stop()
             failure = error.localizedDescription
         }
     }
@@ -47,6 +57,9 @@ final class SpeechPlayer: NSObject, AVAudioPlayerDelegate {
     /// The clip's own end, which comes on the main thread: the player is
     /// stopped from here so the button goes back to Play on its own.
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        Task { @MainActor in self.stop() }
+        let id = ObjectIdentifier(player)
+        Task { @MainActor in
+            if let current = self.player, ObjectIdentifier(current) == id { self.stop() }
+        }
     }
 }

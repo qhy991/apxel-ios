@@ -41,11 +41,12 @@ impl Network {
         let bias = |k: &str| self.tensor(&format!("{k}.bias"));
         let mut x = x.fast_layer_norm(Some(self.tensor(ln)?), Some(bias(ln)?), eps)?;
         if vision {
+            let side = if x.shape()[0] == 256 { 8 } else { 12 };
             // Merge each 2x2 raster cell in row-major order.
             x = x
-                .reshape(&[12, 2, 12, 2, 1024])?
+                .reshape(&[side, 2, side, 2, 1024])?
                 .transpose(&[0, 2, 1, 3, 4])?
-                .reshape(&[144, 4096])?;
+                .reshape(&[side * side, 4096])?;
         }
         let x = self.linear(&x, fc1)?.add(bias(fc1)?)?;
         let gelu = x.mul(&scalar(&x, 0.5)?)?.mul(
@@ -56,11 +57,13 @@ impl Network {
         self.linear(&gelu, fc2)?.add(bias(fc2)?)
     }
     pub fn image(&self, rgba: &[u8], active: &dyn Fn() -> bool) -> Result<A> {
-        if rgba.len() != 384 * 384 * 4 {
-            return Err(Error::Contract("expected RGBA 384"));
-        }
+        let side = match rgba.len() {
+            262144 => 256,
+            589824 => 384,
+            _ => return Err(Error::Contract("expected RGBA 256 or 384")),
+        };
         // Upload 4 bytes per pixel. Keep expansion and normalization on Metal.
-        let pixels = A::from_bytes(&self.stream, &[1, 384, 384, 4], U8, rgba)?
+        let pixels = A::from_bytes(&self.stream, &[1, side, side, 4], U8, rgba)?
             .slice_axis(3, 0, 3)?
             .cast(F32)?;
         let x = pixels
@@ -73,23 +76,14 @@ impl Network {
             .transpose(&[0, 2, 3, 1])?;
         let x = x
             .conv2d(&w, [16; 2], [0; 2], [1; 2], 1)?
-            .reshape(&[576, 1024])?;
+            .reshape(&[(side / 16) * (side / 16), 1024])?;
         let x = self.norm(&x, "v.embedding_norm")?;
         self.project(
             &self.run(x, Tower::Vision, &mut Cache::default(), active)?,
             true,
         )
     }
-    pub fn audio(&self, pcm: &[u8], active: &dyn Fn() -> bool) -> Result<A> {
-        if pcm.len() % 4 != 0 || pcm.is_empty() || pcm.len() > 480800 * 4 {
-            return Err(Error::Contract("invalid audio size"));
-        }
-        if !pcm
-            .chunks_exact(4)
-            .all(|v| f32::from_le_bytes(v.try_into().unwrap()).is_finite())
-        {
-            return Err(Error::Contract("invalid audio"));
-        }
+    fn mel_grid(&self, pcm: &[u8]) -> Result<A> {
         let count = pcm.len() / 4;
         let n = 1 + count.saturating_sub(400).div_ceil(160);
         let total = (n - 1) * 160 + 400;
@@ -115,7 +109,17 @@ impl Network {
             .add(&scalar(&mel, 4.)?)?
             .mul(&scalar(&mel, 0.25)?)?;
         let grid = x.transpose(&[1, 0])?.reshape(&[1, 128, n, 1])?;
-        let x = self.downsample_chunks(&grid, active)?;
+        Ok(grid)
+    }
+
+    pub fn audio(
+        &self,
+        pcm: &[u8],
+        active: &dyn Fn() -> bool,
+        mut progress: AudioProgress,
+    ) -> Result<A> {
+        progress.advance(self, pcm, active, true)?;
+        let x = progress.finish()?;
         let x = self
             .linear(&x, "a.pre_encode.out")?
             .add(self.tensor("a.pre_encode.out.bias")?)?;
@@ -123,35 +127,6 @@ impl Network {
             &self.run(x, Tower::Audio, &mut Cache::default(), active)?,
             false,
         )
-    }
-    fn downsample_chunks(&self, grid: &A, active: &dyn Fn() -> bool) -> Result<A> {
-        let n = grid.shape()[2];
-        // Three 3x3, stride-2 convolutions give a 15-frame receptive
-        // field. Overlap chunks by a whole stride (8) to preserve alignment.
-        // Only downsampling is chunked. Attention still sees the whole clip.
-        const CHUNK: usize = 512;
-        let mut pieces = Vec::new();
-        for start in (0..n).step_by(CHUNK) {
-            if !active() {
-                return Err(Error::Contract("cancelled"));
-            }
-            let stop = (start + CHUNK).min(n);
-            let left = start.saturating_sub(8);
-            let right = (stop + 8).min(n);
-            let part = self.downsample(grid.slice_axis(2, left, right)?)?;
-            let from = (start - left) / 8;
-            let piece = part.slice_axis(0, from, from + (stop - start).div_ceil(8))?;
-            if n > CHUNK {
-                piece.eval()?;
-            }
-            pieces.push(piece);
-        }
-        let x = if pieces.len() == 1 {
-            pieces.pop().unwrap()
-        } else {
-            A::concat(&pieces.iter().collect::<Vec<_>>(), 0)?
-        };
-        Ok(x)
     }
     fn downsample(&self, mut x: A) -> Result<A> {
         let n = x.shape()[2];
@@ -173,6 +148,73 @@ impl Network {
     }
 }
 
+// Each chunk handles 512 mel frames (5.12 s). The three stride-2
+// convolutions see 15 frames. Keep 8 frames of real context on either
+// side so streaming never pads a boundary that will later receive audio.
+const CHUNK: usize = 512;
+#[derive(Default)]
+pub(super) struct AudioProgress {
+    prefix: Vec<u8>,
+    pieces: Vec<A>,
+}
+impl AudioProgress {
+    pub fn advance(
+        &mut self,
+        net: &Network,
+        pcm: &[u8],
+        active: &dyn Fn() -> bool,
+        finish: bool,
+    ) -> Result<()> {
+        if pcm.len() % 4 != 0
+            || pcm.is_empty()
+            || pcm.len() > 480800 * 4
+            || !pcm
+                .chunks_exact(4)
+                .all(|v| f32::from_le_bytes(v.try_into().unwrap()).is_finite())
+        {
+            return Err(Error::Contract("invalid audio"));
+        }
+        if !pcm.starts_with(&self.prefix) {
+            *self = Self::default();
+        }
+        let samples = pcm.len() / 4;
+        let n = 1 + samples.saturating_sub(400).div_ceil(160);
+        for start in (self.pieces.len() * CHUNK..n).step_by(CHUNK) {
+            if !active() {
+                return Err(Error::Contract("cancelled"));
+            }
+            let full = (start + CHUNK + 8 - 1) * 160 + 400;
+            if !finish && samples < full {
+                break;
+            }
+            let stop = (start + CHUNK).min(n);
+            let left = start.saturating_sub(8);
+            let end = full.min(samples);
+            let grid = net.mel_grid(&pcm[left * 160 * 4..end * 4])?;
+            let from = (start - left) / 8;
+            let piece =
+                net.downsample(grid)?
+                    .slice_axis(0, from, from + (stop - start).div_ceil(8))?;
+            if !finish || n > CHUNK {
+                piece.eval()?;
+            }
+            self.pieces.push(piece);
+            if !finish {
+                self.prefix
+                    .extend_from_slice(&pcm[self.prefix.len()..end * 4]);
+            }
+        }
+        Ok(())
+    }
+    fn finish(mut self) -> Result<A> {
+        if self.pieces.len() == 1 {
+            Ok(self.pieces.pop().unwrap())
+        } else {
+            A::concat(&self.pieces.iter().collect::<Vec<_>>(), 0)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,15 +226,19 @@ mod tests {
         let mut net = Network::new()?;
         net.load(&folder.join("mmproj-LFM3-Omni-2B-Q4_K_M.gguf"), true)?;
         for n in [511, 512, 513, 1025, 2999] {
-            let grid = A::from_f32(
-                &net.stream,
-                &[1, 128, n, 1],
-                &(0..128 * n)
-                    .map(|i| ((i * 317) % 197) as f32 / 90. - 1.)
-                    .collect::<Vec<_>>(),
-            )?;
-            let expected = net.downsample(grid.clone())?.to_f32_vec()?;
-            let actual = net.downsample_chunks(&grid, &|| true)?.to_f32_vec()?;
+            let pcm: Vec<u8> = (0..(n - 1) * 160 + 393)
+                .flat_map(|i| (((i * 317) % 197) as f32 / 90. - 1.).to_le_bytes())
+                .collect();
+            let expected = net.downsample(net.mel_grid(&pcm)?)?.to_f32_vec()?;
+            let mut progress = AudioProgress::default();
+            for count in (64000..pcm.len()).step_by(64000) {
+                progress.advance(&net, &pcm[..count], &|| true, false)?;
+            }
+            if n > 1024 {
+                assert!(!progress.pieces.is_empty());
+            }
+            progress.advance(&net, &pcm, &|| true, true)?;
+            let actual = progress.finish()?.to_f32_vec()?;
             assert_eq!(actual.len(), expected.len());
             let max_diff = actual
                 .iter()

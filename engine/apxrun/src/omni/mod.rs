@@ -2,6 +2,7 @@
 mod fused;
 mod media;
 mod network;
+mod voice;
 use apxinf_mlx::Array;
 use apxinf_tokenizer::Tokenizer;
 use network::{Cache, Network, Tower};
@@ -15,6 +16,7 @@ struct Model {
     net: Network,
     tokenizer: Tokenizer,
     media: bool,
+    recording: media::AudioProgress,
     // Cache a single immutable prefix for exactly the currently attached media.
     prefix: Option<Cache>,
     image: Option<(Vec<u8>, Array)>,
@@ -54,11 +56,57 @@ impl Model {
             net,
             tokenizer,
             media: false,
+            recording: media::AudioProgress::default(),
             prefix: None,
             image: None,
             audio: None,
         })
     }
+    // Speculative work on the same engine thread. Only commit a fully evaluated
+    // snapshot. A subsequent ask always checks the original bytes before reuse.
+    fn stage(
+        &mut self,
+        projector: &Path,
+        photo: &[u8],
+        sound: &[u8],
+        active: &dyn Fn() -> bool,
+    ) -> Result<(), i32> {
+        if !self.media {
+            checked(self.net.load(projector, true), 2)?;
+            self.media = true;
+        }
+        if photo.is_empty() {
+            return checked(self.recording.advance(&self.net, sound, active, false), 3);
+        }
+        if !sound.is_empty() {
+            return Err(3);
+        }
+        let image = checked(self.net.image(photo, active), 3)?;
+        if !active() {
+            return Err(1);
+        }
+        let ids = checked(
+            self.tokenizer.encode_with_special_tokens(
+                "<|startoftext|><|im_start|>user\n<|vision_start|>",
+                false,
+            ),
+            2,
+        )?;
+        let start = checked(self.net.embed(&ids), 5)?;
+        let x = checked(Array::concat(&[&start, &image], 0), 5)?;
+        let mut cache = Cache::default();
+        let end = x.shape()[0];
+        let last = checked(self.net.hidden(x, Tower::Text, &mut cache, active), 5)?;
+        checked(last.eval(), 5)?;
+        if !active() {
+            return Err(1);
+        }
+        self.prefix = Some(checked(cache.prefix(end), 5)?);
+        self.image = Some((photo.to_vec(), image));
+        self.audio = None;
+        Ok(())
+    }
+
     fn ask(
         &mut self,
         projector: &Path,
@@ -85,7 +133,7 @@ impl Model {
         let suffix = encode(&format!(
             "{marker}{prompt}<|im_end|>\n<|im_start|>assistant\n<think></think>"
         ))?;
-        if suffix.len() > 512 || history.len() > 2 {
+        if suffix.len() > 512 || history.len() > 6 {
             return Err(4);
         }
         let suffix = if history.is_empty() {
@@ -103,7 +151,7 @@ impl Model {
             ));
             let tokens = encode(&context)?;
             if tokens.len() > 1280 {
-                return Err(4);
+                return Err(6);
             }
             tokens
         };
@@ -142,7 +190,7 @@ impl Model {
                     let encoded = if is_image {
                         net.image(data, &active)
                     } else {
-                        net.audio(data, &active)
+                        net.audio(data, &active, std::mem::take(&mut self.recording))
                     };
                     if !active() {
                         return Err(1);
@@ -177,6 +225,9 @@ impl Model {
             let id = checked(logits.and_then(|y| y.argmax(-1)?.to_u32_scalar()), 5)?;
             if step == 0 && capture {
                 self.prefix = Some(checked(cache.prefix(prefix_len), 5)?);
+            }
+            if step == 0 {
+                checked(cache.compact_for_decode(), 5)?;
             }
             if matches!(id, 124895 | 124900 | 125014 | 125012 | 125015) {
                 break;
@@ -220,6 +271,38 @@ unsafe extern "C" fn apx_omni_prepare(s: *mut Session, w: *const c_char) -> i32 
         Ok(())
     }))
     .unwrap_or(Err(2))
+    .err()
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+unsafe extern "C" fn apx_omni_stage(
+    s: *mut Session,
+    p: *const c_char,
+    data: *const u8,
+    n: usize,
+    image: bool,
+    callback: Callback,
+    ctx: *mut c_void,
+) -> i32 {
+    if s.is_null() || p.is_null() || data.is_null() || n == 0 || n > 480800 * 4 {
+        return 3;
+    }
+    catch_unwind(AssertUnwindSafe(|| -> Result<(), i32> {
+        let model = (*s).0.as_mut().ok_or(2)?;
+        let path = Path::new(CStr::from_ptr(p).to_str().map_err(|_| 2)?);
+        let bytes = std::slice::from_raw_parts(data, n);
+        let active = || callback(std::ptr::null(), 0, ctx);
+        if !active() {
+            return Err(1);
+        }
+        if image {
+            model.stage(path, bytes, &[], &active)
+        } else {
+            model.stage(path, &[], bytes, &active)
+        }
+    }))
+    .unwrap_or(Err(5))
     .err()
     .unwrap_or(0)
 }
@@ -343,7 +426,11 @@ mod tests {
                 .unwrap();
             output.into_inner().to_lowercase()
         };
+        model.stage(&projector, &red, &[], &|| true).unwrap();
+        assert!(model.prefix.is_some());
         let first = infer(&mut model, &red);
+        assert!(infer(&mut model, &blue[..256 * 256 * 4]).contains("blue"));
+        model.prefix = None;
         assert!(first.contains("red"));
         assert_eq!(first, infer(&mut model, &red));
         assert_eq!(
@@ -375,6 +462,32 @@ mod tests {
             )
             .unwrap();
         assert!(second.into_inner().to_lowercase().contains("sunflower"));
+        let mut history = vec![(
+            "The project name is Meadow.".to_owned(),
+            "Understood.".to_owned(),
+        )];
+        history.extend((1..6).map(|i| (format!("Count {i}."), format!("{i}."))));
+        let recall = RefCell::new(String::new());
+        model
+            .ask(
+                &projector,
+                "What was the project name? Answer in one word.",
+                &history,
+                &blue,
+                &[],
+                12,
+                |text| {
+                    recall.borrow_mut().push_str(text.unwrap_or_default());
+                    true
+                },
+            )
+            .unwrap();
+        assert!(recall.into_inner().to_lowercase().contains("meadow"));
+        let long = vec![("word ".repeat(350), "okay".into()); 6];
+        assert_eq!(
+            model.ask(&projector, question, &long, &red, &[], 12, |_| true),
+            Err(6)
+        );
         // A follow-up never changes the next independent question.
         assert!(infer(&mut model, &blue).contains("blue"));
         assert_eq!(

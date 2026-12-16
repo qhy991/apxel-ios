@@ -16,10 +16,13 @@ Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once a
 
 1. On a physical iPhone, choose **Deploy → Omni → Download model**. The three files total 1.41 GB. ModelScope is the default. You can switch to Hugging Face before downloading or after pausing.
 2. Tap **Open Omni → Explore the Apxel logo**, then send the suggested question. This example uses the bundled icon, so you can try it without opening your photo library.
-3. Choose a photo and record or import up to 30 seconds of audio. Try asking *Which part of the photo does the speaker describe?* Reuse the attachments for a new question, or tap **Follow up** to carry over the last two exchanges. Expand **Included messages** to review them. Changing attachments resets this history.
+3. Choose a photo and record or import up to 30 seconds of audio. Try asking *Which part of the photo does the speaker describe?* Reuse the attachments for a new question, or tap **Follow up** to carry over up to six recent exchanges. The app indicates when older pairs no longer fit. Expand **Included messages** to review them. Changing attachments resets this history.
 4. Use the speaker button to read the answer aloud with the iOS system voice. Tap again to stop.
 
-**Scope** · LFM3-Omni-2B accepts one image, mono audio and text together. The app fits images into a 384 × 384 frame and returns up to 192 text tokens. The model outputs text only. The speaker button uses iOS speech synthesis. For Qwen3-TTS, use the separate Speech tab. Video input is unsupported. Image prompts, joint image and audio prompts, and repeated questions with the same attachments have been verified on iPhone 17 Pro. The simulator covers import and UI.
+4. Open **Camera** and tap **Use frame** to attach a still. **Describe live** analyzes the newest frame two seconds after each answer finishes. Frames are independent and no video is saved. Video files and motion tracking are unsupported.
+5. Tap the speaker for the full answer with iOS speech synthesis. **Omni voice preview** uses the existing model to synthesize up to 80 characters or six seconds from the start of an English or Chinese answer. This experimental preview may change words. Qwen3-TTS remains available in the separate Speech tab.
+
+**Photos and audio** · Omni handles one image, mono audio and text together and returns up to 192 text tokens. The default canvas is 384 × 384. Enable **Fast photo mode** before attaching an image for a 256 × 256 canvas. Small text and fine details may be lost. Live descriptions use this smaller size. Use a physical iPhone for inference and the simulator for import and UI checks.
 
 ## Try the UI on a Mac
 
@@ -82,11 +85,15 @@ Models, recordings and exported files can be accessed through the app’s Docume
 
 ## How Omni runs
 
-Swift prepares the photo and 16 kHz audio locally. [OmniSession](app/Apxel/OmniSession.swift) sends them to the [Rust bridge](engine/apxrun/src/omni) on the same engine thread used for chat. The bridge reads GGUF through [ApxInf Metal](https://github.com/qhy991/apxinf-metal), maps quantized matrices and uses its Q4_K and Q6_K kernels with [MLX](https://github.com/ml-explore/mlx). It opens the projector on the first media request.
+Swift prepares the photo and 16 kHz audio locally. [OmniSession](app/Apxel/OmniSession.swift) sends them to the [Rust bridge](engine/apxrun/src/omni) on the same engine thread used for chat. The bridge reads GGUF through [ApxInf Metal](https://github.com/qhy991/apxinf-metal), maps quantized matrices and uses its Q4_K and Q6_K kernels with [MLX](https://github.com/ml-explore/mlx). It maps the projector on demand for media or speech.
 
 The pinned engine already includes the causal depthwise convolution and half-split RoPE shader bodies shared with [MetalInfer](https://github.com/qhy991/metalinfer). No extra checkout is required. The [fused QK kernel](engine/apxrun/src/omni/fused.rs) combines RMS normalization and rotation for 16 query and 4 key heads. Its tests compare BF16 output with the original ApxInf operations.
 
-Opening Omni prepares the text weights on the engine thread. Reusing identical attachments skips encoding and the corresponding part of the decoder prefill. Only the media prefix is reused automatically. Each question gets its own preallocated KV cache. Closing the sheet releases the model and attachment cache. The audio downsampler processes long recordings in overlapping blocks of 512 frames.
+Omni warms the text weights on open and can prepare one selected photo while you type. Each request checks the attachment bytes before using the media prefix. The history budget of 1,280 tokens includes the current question and template. Sliding attention keeps only the final 255 prefill positions during decode. Global attention keeps the complete KV cache. Single-token decoding uses one output row per SIMD group in the pinned ApxInf quantized kernel.
+
+When the growing WAV is readable, the app computes spectra and convolutional downsampling for completed blocks of 512 frames during recording. It checks the final PCM prefix before reuse, recomputes on any mismatch and runs attention on the complete clip. Low Power Mode and elevated thermal pressure disable speculative work. Dismissing Omni or backgrounding the app releases the model and attachment cache.
+
+The [native voice path](engine/apxrun/src/omni/voice.rs) follows [LiquidAI’s TTS prompt format](https://huggingface.co/LiquidAI/LFM3-Omni-2B). It generates 12 codebooks and decodes 24 kHz mono audio with the waveform decoder in the projector. Previews stay in memory and need no extra weights.
 
 ## Development
 
@@ -97,5 +104,17 @@ Opening Omni prepares the text weights on the engine thread. Reusing identical a
 - For a signed device with Qwen3 installed, launch with `--model qwen3-0.6b --tab Chat --smoke-chat` for a short fixed prompt. A launch with `--model qwen3-0.6b --download` starts that catalog download with cellular disabled.
 - For a Debug build with Omni installed, launch with `--model lfm3-omni-2b-q4-k-m --omni --smoke-omni` to ask about the icon. Add `--smoke-omni-audio` to include your own short `Documents/omni-sample.wav`. Use `--smoke-omni-followup` to recall a project name from the first question. These switches do not activate the microphone.
 - Append `--bench-omni` to run 11 requests in one session. The benchmark disables preloading. The first request loads the model. The next 10 reuse the media prefix and independently compute the question and answer tokens. The app writes timing data to `Library/Caches/omni-benchmark.json` in its container. Time to first token includes queueing and model loading and excludes image resizing and audio resampling. Divide the tokens after the first by the remaining time for decode throughput. The process footprint is sampled roughly every 50 ms and may miss short peaks.
+
+### Release checks on iPhone
+
+With signing configured, run `CONFIGURATION=Release OMNI_BENCH=1 ./scripts/build.sh ios` and install the product in `Release-iphoneos`. Start with the Omni smoke arguments above. Omit `OMNI_BENCH` for an ordinary Release build without the automated checks.
+
+| Extra arguments | What they exercise |
+| --- | --- |
+| `--bench-omni --bench-new-photos` | Change a corner pixel on each request to force encoding. Add `--bench-fast` for 256 px |
+| `--bench-omni --bench-stage` | Prepare each new photo ahead of time. Add `preparationSeconds` to `firstSeconds` for the combined time |
+| `--bench-omni --bench-sustained` | Up to 100 requests, stopping at serious thermal pressure |
+| `--smoke-omni-audio --smoke-stream` | Feed growing prefixes of an existing WAV. Use a clip of at least six seconds |
+| `--smoke-voice` | Synthesize and transcribe a short sentence without playback. Add `--zh-voice` for Chinese |
 
 Contributions are welcome. Include a reproducible case, the model ID, the OS and hardware family and relevant test results. Remove personal identifiers, prompts, recordings and signing data.
