@@ -18,7 +18,7 @@ Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once a
 2. Tap **Open Omni → Explore the Apxel logo**, then send the suggested question. This example uses the bundled icon, so you can try it without opening your photo library.
 3. Choose a photo and record or import up to 30 seconds of audio. Try asking *Which part of the photo does the speaker describe?* Keep the attachments to ask another question. Every answer starts with a fresh text context.
 
-**Scope** · LFM3-Omni-2B accepts one image, mono audio and text together. The app fits images into a 384 × 384 frame and returns up to 192 text tokens. Video and generated audio are outside this mode. Use the separate Speech tab for text-to-speech. The native Omni path has been exercised on Apple silicon macOS. The iOS build is signed and the simulator covers import and UI. Physical-device Omni performance still needs validation.
+**Scope** · LFM3-Omni-2B accepts one image, mono audio and text together. The app fits images into a 384 × 384 frame and returns up to 192 text tokens. Video and generated audio are outside this mode. Use the separate Speech tab for text-to-speech. Image prompts, joint image and audio prompts, and repeated questions with the same attachments have been verified on iPhone 17 Pro. The simulator covers import and UI.
 
 ## Try the UI on a Mac
 
@@ -93,5 +93,6 @@ The pinned engine already includes the causal depthwise convolution and half-spl
 - Run the offline suite with `swift test --package-path app/ApxelKit`. Run `APXEL_LIVE_DOWNLOAD=1 swift test --package-path app/ApxelKit --filter CatalogTests` to test ModelScope resume and switching from Hugging Face with Qwen files (about 11 MB).
 - For a signed device with Qwen3 installed, launch with `--model qwen3-0.6b --tab Chat --smoke-chat` for a short fixed prompt. A launch with `--model qwen3-0.6b --download` starts that catalog download with cellular disabled.
 - For a Debug build with Omni installed, launch with `--model lfm3-omni-2b-q4-k-m --omni --smoke-omni` to ask about the icon. Add `--smoke-omni-audio` to include your own short `Documents/omni-sample.wav`. These switches do not activate the microphone.
+- Append `--bench-omni` to run 11 requests in one session. The first request loads the model. The next 10 reuse attachment projections and start with fresh decoder state. The app writes timing data to `Library/Caches/omni-benchmark.json` in its container. Time to first token includes queueing and model loading and excludes image resizing and audio resampling. Divide the tokens after the first by the remaining time for decode throughput. The process footprint is sampled roughly every 50 ms and may miss short peaks.
 
 Contributions are welcome. Include a reproducible case, the model ID, the OS and hardware family and relevant test results. Remove personal identifiers, prompts, recordings and signing data.

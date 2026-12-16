@@ -85,7 +85,7 @@ struct OmniView: View {
                                 else { ShareLink(item: answer) }
                             }
                             if answer.isEmpty { Text("Processing on device…").foregroundStyle(.secondary) }
-                            else { Text(answer).textSelection(.enabled).lineSpacing(4) }
+                            else { answerText.textSelection(.enabled).lineSpacing(4) }
                             if let result {
                                 HStack {
                                     Label(String(format: "%.2f s", result.first), systemImage: "bolt")
@@ -130,6 +130,16 @@ struct OmniView: View {
             .task { await runSample() }
             #endif
         }
+    }
+
+    private var answerText: Text {
+        // Keep the streaming path cheap. Render inline emphasis once the answer is complete.
+        guard !running, var content = try? AttributedString(markdown: answer,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
+            return Text(verbatim: answer)
+        }
+        content.link = nil
+        return Text(content)
     }
 
     private func suggestion(_ title: String.LocalizationValue, icon: String) -> some View {
@@ -246,8 +256,60 @@ struct OmniView: View {
                 audio = try await media.prepareAudio(URL.documentsDirectory.appendingPathComponent("omni-sample.wav"))
                 question = "What color is mentioned in the audio and what letter is in the image?"
             }
-            ask()
+            if CommandLine.arguments.contains("--bench-omni") {
+                try await benchmark()
+            } else {
+                ask()
+            }
         } catch { problem = Failure(error).message }
+    }
+
+    private struct Sample: Encodable {
+        let firstSeconds: Double
+        let totalSeconds: Double
+        let tokens: Int
+        let thermal: String
+        let matchesFirst: Bool
+    }
+
+    private struct Report: Encodable {
+        let samples: [Sample]
+        let peakFootprintBytes: Int64
+        let lowPowerMode: Bool
+        let hasAudio: Bool
+    }
+
+    // Debug launches only. Record timings and process footprint, never media or prompt content.
+    private func benchmark() async throws {
+        let destination = URL.cachesDirectory.appendingPathComponent("omni-benchmark.json")
+        try? FileManager.default.removeItem(at: destination)
+        let monitor = Task.detached(priority: .utility) {
+            var peak: Int64 = 0
+            while !Task.isCancelled {
+                if let counters = ProcessCounters.read() {
+                    peak = max(peak, counters.footprintBytes)
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            return peak
+        }
+        defer { monitor.cancel() }
+        var rows: [Sample] = []
+        var first: String?
+        for _ in 0...10 {
+            try Task.checkCancellation()
+            ask()
+            await job?.value
+            guard let result, problem == nil else { return }
+            if first == nil { first = result.text }
+            rows.append(Sample(firstSeconds: result.first, totalSeconds: result.elapsed,
+                               tokens: result.tokens, thermal: DeviceConditions.read().thermal.rawValue,
+                               matchesFirst: result.text == first))
+        }
+        monitor.cancel()
+        let report = Report(samples: rows, peakFootprintBytes: await monitor.value,
+                            lowPowerMode: DeviceConditions.read().lowPowerMode, hasAudio: !audio.isEmpty)
+        try JSONEncoder().encode(report).write(to: destination, options: .atomic)
     }
     #endif
 }
