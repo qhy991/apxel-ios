@@ -52,9 +52,11 @@ private actor ReceiptScanner {
         var rows = try recognize()
         var lines = rows.map { ReceiptLine($1.string, confidence: $1.confidence) }
         let date = asset.creationDate ?? Date()
+        var next = ReceiptReader.followUp(lines, date: date)
+        let initialCount = lines.count
         // A failed OCR pass on the large payment heading is common in dark mode and beside a logo.
         // Read a magnified crop, preserving the original rows and all failure/refund markers.
-        if ReceiptReader.read(lines, date: date) == nil,
+        if next == .recoverText,
            lines.contains(where: { $0.text.range(of: #"[¥￥]|\d+[.]\d{2}|支付|付款|成功"#, options: .regularExpression) != nil }),
            let crop = image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: image.height / 2)),
            let context = CGContext(data: nil, width: crop.width * 2, height: crop.height * 2,
@@ -79,8 +81,8 @@ private actor ReceiptScanner {
                 }
             }
         }
-        let first = ReceiptReader.read(lines, date: date)
-        if first == nil, lines.isEmpty || lines.contains(where: {
+        if lines.count != initialCount { next = ReceiptReader.followUp(lines, date: date) }
+        if next == .recoverText, lines.isEmpty || lines.contains(where: {
             $0.text.range(of: #"支付|付款|交易|收款方|成功|[¥￥]"#, options: .regularExpression) != nil
         }) {
             // A second Chinese pass can recover a checkmark joined to the success label.
@@ -90,13 +92,14 @@ private actor ReceiptScanner {
             let retried = retry.map { ReceiptLine($1.string, confidence: $1.confidence) }
             let combined = lines + retried
             // Never retry away an explicit rejection such as a refund or failed transaction.
-            if ReceiptReader.read(retried, date: date) != nil,
+            if let recovered = ReceiptReader.read(retried, date: date),
                ReceiptReader.read(combined, date: date) != nil {
                 lines = retried
                 rows = retry
+                next = recovered.pending ? .verifyDigits : .finish
             }
         }
-        guard let receipt = ReceiptReader.read(lines, date: date), receipt.pending,
+        guard next == .verifyDigits,
               rows.contains(where: { $1.string.contains(".") }) else { return lines }
 
         // Recheck only probable receipts. Use a numeric pass without Chinese language correction.

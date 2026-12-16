@@ -151,6 +151,19 @@ public enum ReceiptReader {
         return whole * 100 + part
     }
 
+    public enum FollowUp: Sendable {
+        case finish, recoverText, verifyDigits
+    }
+
+    /// Extra OCR can recover missing evidence, but must never override an exclusion.
+    public static func followUp(_ lines: [ReceiptLine], date: Date) -> FollowUp {
+        var status = ReceiptStatus.noPayment
+        if let expense = read(lines, date: date, status: &status) {
+            return expense.pending ? .verifyDigits : .finish
+        }
+        return status == .excluded ? .finish : .recoverText
+    }
+
     public static func read(_ raw: [ReceiptLine], date: Date) -> Expense? {
         var status = ReceiptStatus.noPayment
         return read(raw, date: date, status: &status)
@@ -173,6 +186,8 @@ public enum ReceiptReader {
             }
         }
         let content = compact.joined(separator: "\n")
+        guard !matches(content, #"未支付|未付款|支付取消|取消支付|订单取消|未完成|立即支付|确认支付|确认付款|等待付款|待确认|退款成功|已退款|已退回|退款中|退款到账|支付失败|付款失败|交易失败|交易关闭|已关闭|待支付|待付款|支付中|收款成功|转账成功|已收款|已到账|收款到账|收入金额|已入账|入账成功|(?:^|\n)[+](?:¥|人民币)?\d|[$€£]|USD|HKD|JPY|港币|日元|美元|refund|failed"#)
+        else { status = .excluded; return nil }
         let prefix = #"^[^\p{Han}\d¥+\-]{0,3}(?:微信支付|微信|支付宝|云闪付)?(?:当前状态|付款状态|交易状态|支付状态|订单状态)?[:：]?"#
         let success = #"(?:支付成功|付款成功|交易成功|已支付|已付款|扣款成功|消费成功|已成功付款|已成功支付|已完成支付|已完成付款|支付完成|付款完成|paymentsuccessful|paymentcomplete)"#
         let statusPattern = prefix + success + #"[!！:：·✓✔√]*(?:完成|查看详情|账单详情|返回商家)?(?=$|[-−¥0-9Y人民币])"#
@@ -196,8 +211,6 @@ public enum ReceiptReader {
             else if hasPrice { status = .missingStatus }
             return nil
         }
-        guard !matches(content, #"未支付|未付款|支付取消|取消支付|订单取消|未完成|立即支付|确认支付|确认付款|等待付款|待确认|退款成功|已退款|已退回|退款中|退款到账|支付失败|付款失败|交易失败|交易关闭|已关闭|待支付|待付款|支付中|收款成功|转账成功|已收款|已到账|收款到账|收入金额|已入账|入账成功|(?:^|\n)[+](?:¥|人民币)?\d|[$€£]|USD|HKD|JPY|港币|日元|美元|refund|failed"#)
-        else { status = .excluded; return nil }
         status = .noAmount
 
         // Accept only an entire amount line or a labelled payment amount. OCR may split ¥ and its number.

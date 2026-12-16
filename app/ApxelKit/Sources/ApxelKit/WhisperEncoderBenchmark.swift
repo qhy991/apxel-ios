@@ -13,6 +13,9 @@ public actor WhisperEncoderBenchmark {
         public let positions: Int
         public let plannedOperations: [String: Int]?
         public let relativeL2: Double
+        public let recordingPositions: Int?
+        public let recordingRelativeL2: Double?
+        public let paddingRelativeL2: Double?
         public let cacheHit: Bool
         public let packed: Bool
         public let preparationMS: Double
@@ -68,25 +71,64 @@ public actor WhisperEncoderBenchmark {
         return result
     }
 
-    static func relativeError(_ output: MLMultiArray, reference: [Float16], steps: Int) throws -> Double {
-        guard output.dataType == .float16, output.shape.map(\.intValue) == [1, 1280, 1, steps],
+    // Older samples have no timing metadata. Never infer the boundary from silence.
+    struct Sample: Decodable {
+        let samples16k: Int
+        let tensorSHA256: String
+
+        static func positions(in folder: URL, mel: [Float16], reference: [Float16], steps: Int) throws -> Int? {
+            let file = folder.appendingPathComponent("sample.json")
+            guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+            guard let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1024 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let sample = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
+            var hash = SHA256()
+            mel.withUnsafeBytes { hash.update(bufferPointer: $0) }
+            reference.withUnsafeBytes { hash.update(bufferPointer: $0) }
+            guard sample.samples16k > 0, sample.samples16k <= steps * 320,
+                  hash.finalize().map({ String(format: "%02x", $0) }).joined() == sample.tensorSHA256 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return (sample.samples16k + 319) / 320
+        }
+    }
+
+    struct Errors {
+        let total: Double
+        let recording: Double?
+        let padding: Double?
+    }
+
+    static func errors(_ output: MLMultiArray, reference: [Float16], steps: Int,
+                       recordingPositions: Int? = nil) throws -> Errors {
+        let split = recordingPositions ?? steps
+        guard split > 0, split <= steps, output.dataType == .float16,
+              output.shape.map(\.intValue) == [1, 1280, 1, steps],
               reference.count == 1280 * steps else { throw CocoaError(.coderInvalidValue) }
         let strides = output.strides.map(\.intValue)
-        let error = output.withUnsafeBytes { raw -> Double in
+        return try output.withUnsafeBytes { raw in
             let values = raw.bindMemory(to: Float16.self)
-            var delta = 0.0, norm = 0.0
-            for channel in 0..<1280 {
-                for position in 0..<steps {
-                    let target = Double(reference[channel * steps + position])
-                    let diff = Double(values[channel * strides[1] + position * strides[3]]) - target
-                    delta += diff * diff
-                    norm += target * target
+            func sums(_ range: Range<Int>) -> (delta: Double, norm: Double) {
+                var delta = 0.0, norm = 0.0
+                for channel in 0..<1280 {
+                    for position in range {
+                        let target = Double(reference[channel * steps + position])
+                        let diff = Double(values[channel * strides[1] + position * strides[3]]) - target
+                        delta += diff * diff
+                        norm += target * target
+                    }
                 }
+                return (delta, norm)
             }
-            return (delta / norm).squareRoot()
+            let clip = sums(0..<split)
+            let pad = sums(split..<steps)
+            let total = ((clip.delta + pad.delta) / (clip.norm + pad.norm)).squareRoot()
+            guard total.isFinite else { throw CocoaError(.coderInvalidValue) }
+            return Errors(total: total,
+                          recording: recordingPositions != nil && clip.norm > 0 ? (clip.delta / clip.norm).squareRoot() : nil,
+                          padding: pad.norm > 0 ? (pad.delta / pad.norm).squareRoot() : nil)
         }
-        guard error.isFinite else { throw CocoaError(.coderInvalidValue) }
-        return error
     }
 
     /// Hash the transport on disk. Cache hits need no expansion.
@@ -140,6 +182,7 @@ public actor WhisperEncoderBenchmark {
         }
         let mel = try Self.readTensor(melFile, elements: 2 * steps * 128)
         let reference = try Self.readTensor(folder.appendingPathComponent("reference.f16"), elements: steps * 1280)
+        let split = try Sample.positions(in: folder, mel: mel, reference: reference, steps: steps)
         let process = ProcessInfo.processInfo
         let units: MLComputeUnits = preferANE ? .cpuAndNeuralEngine : .all
         let mode = preferANE ? "cpuAndNeuralEngine" : "all"
@@ -193,7 +236,7 @@ public actor WhisperEncoderBenchmark {
         let start = process.systemUptime
         let first = try predict()
         let firstMS = (process.systemUptime - start) * 1000
-        let error = try Self.relativeError(first, reference: reference, steps: steps)
+        let error = try Self.errors(first, reference: reference, steps: steps, recordingPositions: split)
         let thermal = process.thermalState.rawValue
         let lowPower = process.isLowPowerModeEnabled
         var durations = [Double]()
@@ -216,7 +259,9 @@ public actor WhisperEncoderBenchmark {
         // Plan generation can take minutes. Keep it optional and outside the timed workload.
         try Task.checkCancellation()
         let devices = inspect ? try await plan(compiled, units: units) : nil
-        return Report(configuration: mode, aneAvailable: hasANE, positions: steps, plannedOperations: devices, relativeL2: error,
+        return Report(configuration: mode, aneAvailable: hasANE, positions: steps, plannedOperations: devices,
+                      relativeL2: error.total, recordingPositions: split,
+                      recordingRelativeL2: error.recording, paddingRelativeL2: error.padding,
                       cacheHit: hit, packed: source.pathExtension == "packed", preparationMS: (compiledAt - begin) * 1000,
                       loadMS: (loadedAt - compiledAt) * 1000,
                       firstMS: firstMS, medianMS: (durations[count / 2 - 1] + durations[count / 2]) / 2,

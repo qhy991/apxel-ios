@@ -32,6 +32,26 @@ struct ExpenseTests {
         #expect(ReceiptReader.read(lines("交易成功", "¥100.00", "已退款"), date: now) == nil)
     }
 
+    @Test func explicitExclusionsStopBeforeExtraOCR() {
+        for state in ["退款成功", "支付失败", "付款失败", "收款成功", "交易关闭", "待付款", "已 退 款"] {
+            for heading in ["", "支付成功"] {
+                let rows = lines(heading, "¥29.80", state)
+                #expect(ReceiptReader.followUp(rows, date: now) == .finish)
+                var book = ExpenseBook()
+                #expect(book.ingest(rows, asset: "sample", date: now, visualAnswer: "29.80") == .excluded)
+                #expect(book.entries.isEmpty)
+            }
+        }
+    }
+
+    @Test func recoveryAndNumericChecksAreStillAvailable() {
+        #expect(ReceiptReader.followUp([], date: now) == .recoverText)
+        #expect(ReceiptReader.followUp(lines("¥29.80", "完成"), date: now) == .recoverText)
+        #expect(ReceiptReader.followUp(lines("付款成功"), date: now) == .recoverText)
+        #expect(ReceiptReader.followUp(lines("支付成功", "29.80"), date: now) == .verifyDigits)
+        #expect(ReceiptReader.followUp(lines("支付成功", "¥29.80"), date: now) == .finish)
+    }
+
     @Test func ambiguousAmountsAndConfidence() {
         let uncertain = [ReceiptLine("付款成功"), ReceiptLine("¥28.50", confidence: 0.4)]
         #expect(ReceiptReader.read(uncertain, date: now)?.pending == true)

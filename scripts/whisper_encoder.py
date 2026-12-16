@@ -4,6 +4,7 @@ prepare runs in the MLX Audio environment, export in the Core ML Tools environme
 No audio, feature tensors or weights are shipped with the app.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -35,17 +36,22 @@ def prepare(folder, audio, destination, steps):
         raise ValueError("Unexpected encoder geometry")
     destination.mkdir(parents=True, exist_ok=False)
     np.save(destination / "positions.npy", np.array(pos))
-    np.asarray(mel, dtype="<f2").T.copy().tofile(destination / "mel.f16")
-    np.asarray(reference, dtype="<f2")[0].T.copy().tofile(destination / "reference.f16")
+    digest = hashlib.sha256()
+    for name, values in (("mel", mel), ("reference", reference[0])):
+        data = np.asarray(values, dtype="<f2").T.copy()
+        digest.update(data)
+        data.tofile(destination / f"{name}.f16")
+    metadata = dict(samples16k=int(samples.size), tensorSHA256=digest.hexdigest())
+    (destination / "sample.json").write_text(json.dumps(metadata))
 
 
-def export(folder, destination, compressed, packed):
+def export(folder, destination, compressed, packed, sdpa):
     import coremltools as ct
     from coremltools.converters.mil.mil import Builder as mb, types
     from safetensors import safe_open
     from whisper_ane import affine
 
-    target = ct.target.iOS18 if compressed else ct.target.iOS17
+    target = ct.target.iOS18 if compressed or sdpa else ct.target.iOS17
     pos = np.load(destination / "positions.npy", allow_pickle=False)
     steps = len(pos)
     if (steps not in WINDOWS or pos.shape != (steps, 1280) or pos.dtype != np.float16
@@ -82,13 +88,20 @@ def export(folder, destination, compressed, packed):
 
             def heads(key):
                 h = project(normalized, "attn." + key)
+                if sdpa:
+                    # SDPA scales once internally and expects [batch, heads, time, depth].
+                    return mb.transpose(x=mb.reshape(x=h, shape=[1, 20, 64, steps]), perm=[0, 1, 3, 2])
                 if key != "value":
                     h = mb.mul(x=h, y=np.float16(64 ** -0.25))
                 return mb.reshape(x=h, shape=[1, 20, 64, steps])
 
             query, key, value = map(heads, ("query", "key", "value"))
-            scores = mb.matmul(x=key, y=query, transpose_x=True)
-            attended = mb.matmul(x=value, y=mb.softmax(x=scores, axis=-2))
+            if sdpa:
+                attended = mb.scaled_dot_product_attention(query=query, key=key, value=value)
+                attended = mb.transpose(x=attended, perm=[0, 1, 3, 2])
+            else:
+                scores = mb.matmul(x=key, y=query, transpose_x=True)
+                attended = mb.matmul(x=value, y=mb.softmax(x=scores, axis=-2))
             merged = mb.reshape(x=attended, shape=[1, 1280, 1, steps])
             x = mb.add(x=x, y=project(merged, "attn.out"))
             h = project(norm(x, prefix + "mlp_ln"), "mlp1")
@@ -128,6 +141,7 @@ def main():
     prep.add_argument("audio", type=Path)
     prep.add_argument("--steps", type=int, choices=WINDOWS, default=1500)
     build = commands.add_parser("export")
+    build.add_argument("--sdpa", action="store_true", help="Use iOS 18 scaled dot-product attention")
     storage = build.add_mutually_exclusive_group()
     storage.add_argument("--packed", action="store_true", help="Ship Q4 and restore FP16 once on device")
     storage.add_argument("--q4", action="store_true", help="Use iOS 18 blockwise uint4 storage")
@@ -144,7 +158,7 @@ def main():
     if args.action == "prepare":
         prepare(args.checkpoint, args.audio, args.directory, args.steps)
     else:
-        export(args.checkpoint, args.directory, args.q4, args.packed)
+        export(args.checkpoint, args.directory, args.q4, args.packed, args.sdpa)
 
 
 if __name__ == "__main__":
