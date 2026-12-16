@@ -78,6 +78,10 @@ const char * apx_last_open_mapping_line(void);
 // A stop request for one turn. Create it, hand it to a cancellable call, and
 // free it after that call returns.
 typedef struct ApxStop ApxStop;
+// One isolated planning turn. The callback receives only a complete final answer.
+int32_t apx_chat_plan(ApxChat *, ApxStop *, const char *user, const char *tools_json,
+                      int32_t max_tokens, ApxChatPieceFn callback, void *ctx);
+
 ApxStop * apx_stop_new(void);
 void      apx_stop_signal(ApxStop * stop);   // any thread, at any time
 void      apx_stop_free(ApxStop * stop);

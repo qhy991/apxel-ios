@@ -8,6 +8,7 @@ mod build_info;
 mod capture;
 mod chat;
 mod decision;
+mod metal_qwen35;
 mod omni;
 mod tts;
 

@@ -78,7 +78,7 @@ struct OmniTalk: View {
                                 .background(.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 18))
                         }
                         if !response.isEmpty {
-                            Text(response).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
+                            MarkdownReply(response).equatable()
                         }
                         if let problem { Text(problem).foregroundStyle(.red) }
                     }.padding(.top, 32)

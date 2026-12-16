@@ -356,7 +356,7 @@ public final class ApxelModel {
 
     // MARK: - Chat
 
-    public func send(_ text: String) async {
+    public func send(_ text: String, tools: String? = nil) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isOpen, !busy, !trimmed.isEmpty else { return }
         let previousStats = turnStats
@@ -364,7 +364,12 @@ public final class ApxelModel {
         beginStreaming()
         do {
             turnRunning = true
-            let stats = try await engine.send(trimmed, maxTokens: maxTokens, onPiece: receive)
+            let stats: TurnStats
+            if let tools {
+                stats = try await engine.plan(trimmed, tools: tools, maxTokens: maxTokens, onPiece: receive)
+            } else {
+                stats = try await engine.send(trimmed, maxTokens: maxTokens, onPiece: receive)
+            }
             turnRunning = false
             await endStreaming(stats)
         } catch {

@@ -65,7 +65,7 @@ public struct ExpenseBook: Codable, Sendable {
 
     /// A failed read is retried on a parser upgrade, never repeatedly within one scan.
     @discardableResult
-    public mutating func ingest(_ lines: [ReceiptLine], asset: String, date: Date) -> ReceiptStatus {
+    public mutating func ingest(_ lines: [ReceiptLine], asset: String, date: Date, visualAnswer: String? = nil) -> ReceiptStatus {
         prepareForScan()
         let key = digest(asset)
         guard !hasProcessed(asset, at: date) else { return .duplicate }
@@ -77,7 +77,7 @@ public struct ExpenseBook: Codable, Sendable {
                 lastScreenshot = date
             }
         }
-        guard var expense = ReceiptReader.read(lines, date: date, status: &status) else {
+        guard var expense = ReceiptReader.read(lines, date: date, status: &status, visualAnswer: visualAnswer) else {
             skipped?[key] = Self.readerVersion
             return status
         }
@@ -144,12 +144,19 @@ public enum ReceiptReader {
         return .other
     }
 
+    static func visualCents(_ answer: String) -> Int? {
+        let value = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let match = value.wholeMatch(of: /[¥￥]? *([0-9]{1,6})\.([0-9]{2})/),
+              let whole = Int(match.1), let part = Int(match.2) else { return nil }
+        return whole * 100 + part
+    }
+
     public static func read(_ raw: [ReceiptLine], date: Date) -> Expense? {
         var status = ReceiptStatus.noPayment
         return read(raw, date: date, status: &status)
     }
 
-    fileprivate static func read(_ raw: [ReceiptLine], date: Date, status: inout ReceiptStatus) -> Expense? {
+    fileprivate static func read(_ raw: [ReceiptLine], date: Date, status: inout ReceiptStatus, visualAnswer: String? = nil) -> Expense? {
         let lines = raw.filter { !$0.text.isEmpty }
         guard !lines.isEmpty else { status = .noText; return nil }
         guard lines.count <= 160 else { return nil }
@@ -247,7 +254,13 @@ public enum ReceiptReader {
         }
         let paid = amounts.filter(\.actual)
         let candidates = paid.isEmpty ? amounts : paid
-        guard let best = candidates.first else { return nil }
+        guard var best = candidates.first else { return nil }
+        // A second opinion can only select an existing OCR candidate. An ambiguous
+        // receipt remains pending, even if the model prefers one of the amounts.
+        let corroborated = visualAnswer.flatMap(visualCents)
+        if let alternative = candidates.first(where: { $0.value == corroborated }) {
+            best = alternative
+        }
         if merchant.isEmpty {
             for i in [best.index - 1, best.index + 1, marker + 1] where compact.indices.contains(i) {
                 if merchantCandidate(compact[i]) { merchant = compact[i]; break }
@@ -255,7 +268,10 @@ public enum ReceiptReader {
         }
         let weakHeader = lines[marker].confidence < 0.5 &&
             !(lines[marker].confidence >= 0.3 && lines[best.index].verifiedDigits && !markers.isEmpty)
-        let pending = !best.reliable || weakHeader ||
+        let confirmed = corroborated == best.value && markers.count == 1 &&
+            lines[marker].confidence >= 0.8 && lines[best.index].confidence >= 0.6 &&
+            (best.actual || compact[best.index].contains("¥")) && (detail || provider)
+        let pending = (!best.reliable && !confirmed) || weakHeader ||
             Set(candidates.map(\.value)).count != 1 || markers.count > 1
         return Expense(id: UUID(), date: date, merchant: merchant, cents: best.value,
                        category: category(merchant), pending: pending, reference: reference)

@@ -9,11 +9,17 @@ struct CatalogTests {
             if entry.purpose == .chat { #expect(entry.chat != nil) }
             #expect(Set(entry.files.map(\.path)).count == entry.files.count)
             for file in entry.files {
-                let repo = try #require(entry.repository(for: file.role))
+                let repo = entry.repository(for: file.role)
                 let backup = try #require(entry.repository(for: file.role, provider: .huggingFace))
-                #expect(repo.provider == .modelScope)
-                #expect(repo.name == backup.name && repo.revision != backup.revision)
-                for source in [repo, backup] {
+                if entry == ModelManifest.botPsy {
+                    #expect(repo == nil)
+                    #expect(backup.name == "qvac/BotPsy-0.8B")
+                } else {
+                    let primary = try #require(repo)
+                    #expect(primary.provider == .modelScope)
+                    #expect(primary.name == backup.name && primary.revision != backup.revision)
+                }
+                for source in [repo, backup].compactMap({ $0 }) {
                     #expect(source.revision.count == 40 && source.revision.allSatisfy(\.isHexDigit))
                     let base = source.provider == .modelScope ? "https://modelscope.cn/models" : "https://huggingface.co"
                     #expect(source.page.absoluteString == "\(base)/\(source.name)")

@@ -65,6 +65,39 @@ struct AssistantCheck: View {
         let installed = ModelManifest.all.filter(store.isPlaced)
         scheduler.configure(installed: installed, preferred: nil, store: store)
         log("installed " + installed.map(\.id).joined(separator: " "))
+        if name.hasPrefix("botpsy-") {
+            guard installed.contains(ModelManifest.botPsy) else { log("missing BotPsy"); return }
+            for (expected, request) in [("agenda","明天有什么安排"), ("remind","明早八点提醒我带伞"),
+                                        ("mail","帮我拟一封请假邮件"), ("total","上个月我一共花了多少钱")] {
+                guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { log("interrupted"); return }
+                await session.submit(request, now: now) { try await scheduler.generate($0, for: .planning) }
+                var actual = session.tool?.rawValue ?? "none"
+                if case .expenses(let query) = session.output { actual = query.modelSelected ? query.tool.rawValue : "fallback" }
+                let ms = Int((scheduler.lastSeconds ?? 0) * 1000)
+                log("\(expected) -> \(actual) model=\(scheduler.lastModel ?? "none") \(ms)ms")
+            }
+            scheduler.release()
+            log("done reads=\(await fixture.reads) writes=\(await fixture.writes)")
+            return
+        }
+        if name.hasPrefix("voice-") {
+            let wav = FileManager.default.temporaryDirectory.appendingPathComponent(name + ".fixture.wav")
+            defer { try? FileManager.default.removeItem(at: wav) }
+            guard let voice = scheduler.selected(for: .transcription),
+                  FileManager.default.fileExists(atPath: wav.path) else { log("missing fixture or model"); return }
+            var hold = VoiceCommand()
+            hold.begin()
+            guard hold.release(recording: true, active: true) else { return }
+            do {
+                let transcript = try await AssistantMedia().readAudio(wav, engine: scheduler.engine, store: store, entry: voice)
+                guard let command = hold.finish(transcript, active: !Task.isCancelled) else { return }
+                log("recognized with \(voice.id)")
+                await session.submit(command, now: now) { try await scheduler.generate($0, for: .planning) }
+                log("tool=\(session.tool?.rawValue ?? "none") reminder=\(session.draft?.kind == .reminder) package=\(session.draft?.title.contains("快递") == true)")
+                log("done reads=\(await fixture.reads) writes=\(await fixture.writes)")
+            } catch { log("synthetic voice failed") }
+            return
+        }
         if name.hasPrefix("insights-") {
             let samples = [
                 ("total", "我这个月喝了多少钱的咖啡？"), ("merchants", "过去三个月，我在哪家店花的钱最多？"),

@@ -24,6 +24,9 @@ use apxinf_tokenizer::{ChatMessage, Tokenizer};
 
 use crate::capture;
 
+#[path = "plan.rs"]
+mod plan;
+
 /// `on_piece(text_so_far, done, ctx)`.
 ///
 /// `text_so_far` is the whole reply decoded so far, not a delta, so the caller
@@ -110,6 +113,7 @@ impl ApxChat {
     /// line goes; the capture is kept on this thread for the caller to read.
     pub fn open_timed(model_path: &str, tokenizer_path: &str) -> Result<(Self, ApxOpenInfo), String> {
         let started = Instant::now();
+        crate::metal_qwen35::register();
         let tokenizer = Tokenizer::from_file(tokenizer_path).map_err(|e| e.to_string())?;
         let tokenizer_seconds = started.elapsed().as_secs_f64();
         if !tokenizer.has_chat_template() {

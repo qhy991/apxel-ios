@@ -162,6 +162,8 @@ public protocol ApxEngine: AnyObject, Sendable {
     /// The library's `key=value` lines, or nil when there is no engine.
     func buildInfo() -> String?
     func open(model: URL, tokenizer: URL) async throws -> EngineOpenInfo
+    func plan(_ text: String, tools: String, maxTokens: Int,
+              onPiece: @escaping @Sendable (StreamPiece) -> Void) async throws -> TurnStats
     func send(_ text: String, maxTokens: Int,
               onPiece: @escaping @Sendable (StreamPiece) -> Void) async throws -> TurnStats
     /// Draws the last user turn again, in `text` when it is not nil, and
@@ -276,6 +278,11 @@ public enum Format {
 }
 
 public extension ApxEngine {
+    func plan(_ text: String, tools: String, maxTokens: Int,
+              onPiece: @escaping @Sendable (StreamPiece) -> Void) async throws -> TurnStats {
+        throw EngineError.unavailable
+    }
+
     func classify(json: String, count: Int, model: URL) async throws -> [Float] {
         throw EngineError.unavailable
     }

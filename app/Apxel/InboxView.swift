@@ -8,7 +8,9 @@ private extension InboxError {
         case .authorization: word("Sign-in failed. Check the 163 address and client code, then reconnect.")
         case .access: word("163 refused inbox access. Check IMAP and account security on the 163 website.")
         case .connection: word("Could not connect to 163 over TLS. Check the network and try again.")
-        case .malformed, .tooLarge: word("Could not safely display this response from 163.")
+        case .mailboxState: word("163 did not return the inbox status. Please refresh.")
+        case .malformed: word("A mail response from 163 could not be parsed.")
+        case .tooLarge: word("The response from 163 exceeded the size limit.")
         case .changed: word("The mailbox changed. Refresh the inbox.")
         case .keychain: word("Could not access the device Keychain. Unlock the phone and retry.")
         }
@@ -313,7 +315,11 @@ private struct LocalMailAnalysis: View {
                     if run { ProgressView() }
                 }
                 Text(model.displayName).font(.caption).foregroundStyle(.secondary)
-                if !answer.isEmpty { Text(verbatim: answer).textSelection(.enabled) }
+                if run, let stream = scheduler.current?.streamingText, scheduler.work == .mail {
+                    MarkdownReply(stream).equatable()
+                } else if !answer.isEmpty {
+                    MarkdownReply(answer).equatable()
+                }
                 Text("AI uses a short excerpt. Verify dates and requests in the original email.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {

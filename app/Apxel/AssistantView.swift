@@ -1,4 +1,5 @@
 import ApxelKit
+import AVFoundation
 import PhotosUI
 import SwiftUI
 
@@ -15,8 +16,13 @@ struct AssistantView: View {
     @State private var history = false
     @State private var inbox = InboxStore()
     @State private var photo: PhotosPickerItem?
+    @State private var choosingImage = false
     @State private var media = AssistantMedia()
     @State private var recorder = Recorder()
+    @State private var voice = VoiceCommand()
+    @State private var keyboardMode = false
+    @State private var needsSpeech = false
+    @State private var microphoneDenied = false
     @State private var message = ""
     @State private var mediaJob: Task<Void, Never>?
     @State private var reply = ""
@@ -27,6 +33,7 @@ struct AssistantView: View {
     @State private var planningMillis = 0
     @State private var planningTurns = 0
     @State private var inviting = false
+    @AppStorage("assistant.planner") private var plannerID = ""
     @AppStorage("assistant.agentEnabled") private var agentEnabled = true
     @FocusState private var typing: Bool
     @Environment(\.scenePhase) private var phase
@@ -43,7 +50,7 @@ struct AssistantView: View {
     private var planner: ModelEntry? { scheduler.selected(for: .planning) }
     private func configure() {
         guard let store = models.first?.store else { return }
-        scheduler.configure(installed: installed, preferred: preferred, store: store)
+        scheduler.configure(installed: installed, preferred: preferred, store: store, planner: plannerID)
     }
 
     var body: some View {
@@ -85,6 +92,7 @@ struct AssistantView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { history = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                        .disabled(voice.phase != .idle)
                     if !home || !input.isEmpty || !message.isEmpty {
                         Button { clear() } label: { Label("New task", systemImage: "square.and.pencil") }
                             .disabled(busy)
@@ -112,12 +120,30 @@ struct AssistantView: View {
         }
         .onChange(of: installed, initial: true) { configure() }
         .onChange(of: preferred) { configure() }
+        .onChange(of: plannerID) { configure() }
         .onChange(of: photo) { readPhoto() }
+        .photosPicker(isPresented: $choosingImage, selection: $photo, matching: .images)
         .onChange(of: phase, initial: true) {
             if phase == .active { inbox.activate() }
+            else { cancelVoice() }
             if phase == .background { inbox.cancel(); cancel(); scheduler.release() }
         }
         .onDisappear { cancel(); scheduler.release() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+            cancelVoice()
+        }
+        .alert("Voice input needs a model", isPresented: $needsSpeech) {
+            Button("Install Whisper for voice input") { deploy(ModelManifest.whisperLargeV3Turbo.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Install Whisper or Omni in Deploy to recognize speech on this iPhone.")
+        }
+        .alert("Microphone access needed", isPresented: $microphoneDenied) {
+            Button("Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Allow microphone access for Apxel in Settings to record audio.")
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             scheduler.release()
         }
@@ -310,7 +336,7 @@ struct AssistantView: View {
                 if let entry = scheduler.selected(for: .conversation) {
                     Text(entry.displayName).font(.footnote).foregroundStyle(.secondary)
                     Text("Chat replies don’t perform actions.").font(.caption).foregroundStyle(.secondary)
-                    Text(scheduler.current?.streamingText ?? reply).textSelection(.enabled)
+                    MarkdownReply(scheduler.current?.streamingText ?? reply).equatable()
                 } else {
                     Text("Install a chat model for open questions. Calendar and reminders work without one.")
                     Button("Deploy") { deploy(nil) }
@@ -355,7 +381,11 @@ struct AssistantView: View {
 
     private var composer: some View {
         VStack(spacing: 8) {
-            if scheduler.work == .planning {
+            if voice.phase != .idle {
+                Text(voice.phase == .cancelling ? word("Slide back to continue") :
+                     voice.phase == .transcribing ? word("Recognizing speech on device") : word("Slide up to cancel · 30s max"))
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if scheduler.work == .planning {
                 ProgressView("Planning on device…")
             } else if busy && !recorder.recording {
                 ProgressView()
@@ -367,45 +397,178 @@ struct AssistantView: View {
                     }.pickerStyle(.segmented).frame(maxWidth: 190)
                     Spacer()
                     if agentEnabled {
-                        Text(planner.displayName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Menu {
+                            Picker("Agent model", selection: $plannerID) {
+                                Text("Automatic").tag("")
+                                ForEach(AssistantRouting.planners.filter { installed.contains($0) }) { model in
+                                    Text(model.displayName).tag(model.id)
+                                }
+                            }
+                            if !installed.contains(ModelManifest.botPsy) {
+                                Button("Install BotPsy") { deploy(ModelManifest.botPsy.id) }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(planner.displayName).lineLimit(1).minimumScaleFactor(0.8)
+                                Image(systemName: "chevron.up.chevron.down")
+                            }.font(.caption.weight(.medium))
+                        }.disabled(busy)
                     }
                 }
             } else if !recorder.recording {
-                Button("Quick mode · Install an Agent model") { deploy(ModelManifest.miniCPM5_2B.id) }
+                Button("Quick mode · Install an Agent model") { deploy(ModelManifest.botPsy.id) }
                     .font(.footnote)
             }
             if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            HStack(alignment: .bottom, spacing: 9) {
-                PhotosPicker(selection: $photo, matching: .images) {
-                    Label("Read screenshot", systemImage: "photo").labelStyle(.iconOnly).frame(width: 32, height: 40)
-                }.disabled(busy)
-                TextField("Ask or add a task", text: $input, axis: .vertical)
-                    .lineLimit(1...5).focused($typing).padding(.vertical, 10).disabled(busy)
-                if recorder.recording {
-                    Button { recorder.stop() } label: { Label("Stop", systemImage: "stop.circle.fill") }
-                        .foregroundStyle(.red).labelStyle(.iconOnly).font(.title)
-                } else if working {
-                    Button { cancel() } label: { Label("Stop", systemImage: "stop.circle") }.labelStyle(.iconOnly).font(.title)
-                } else {
-                    Menu {
-                        if speechModel != nil { Button("Record voice") { record() } }
-                        else { Button("Install Whisper for voice input") { deploy(ModelManifest.whisperLargeV3Turbo.id) } }
-                        Button("New event") { prepare(.event) }
-                        Button("New reminder") { prepare(.reminder) }
-                    } label: {
-                        Label("Voice and actions", systemImage: "plus.circle").labelStyle(.iconOnly).frame(width: 28, height: 40)
-                    }
-                    Button { send(input, useAgent: agentEnabled) } label: {
-                        Label("Send", systemImage: "arrow.up.circle.fill").font(.largeTitle).labelStyle(.iconOnly)
-                            .frame(height: 40)
-                    }.disabled(busy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }.font(.title3).padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26))
-                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.primary.opacity(0.08)))
+            if voice.phase != .idle || (!keyboardMode && input.isEmpty && !typing && !working) {
+                voiceBar
+            } else {
+                keyboardBar
+            }
         }.padding(.horizontal, 16).padding(.vertical, 10)
             .background(Color(uiColor: .systemGroupedBackground))
     }
+
+    private var keyboardBar: some View {
+        HStack(alignment: .bottom, spacing: 9) {
+            if input.isEmpty && !busy {
+                Button { typing = false; keyboardMode = false } label: {
+                    Label("Hold to talk", systemImage: "waveform").labelStyle(.iconOnly).frame(width: 32, height: 40)
+                }
+            } else {
+                PhotosPicker(selection: $photo, matching: .images) {
+                    Label("Read screenshot", systemImage: "photo").labelStyle(.iconOnly).frame(width: 32, height: 40)
+                }.disabled(busy)
+            }
+            TextField("Ask or add a task", text: $input, axis: .vertical)
+                .lineLimit(1...5).focused($typing).padding(.vertical, 10).disabled(busy)
+                .onAppear { if keyboardMode && !busy { typing = true } }
+            if recorder.recording {
+                Button { recorder.stop() } label: { Label("Stop", systemImage: "stop.circle.fill") }
+                    .foregroundStyle(.red).labelStyle(.iconOnly).font(.title)
+            } else if working {
+                Button { cancel() } label: { Label("Stop", systemImage: "stop.circle") }.labelStyle(.iconOnly).font(.title)
+            } else {
+                Menu {
+                    Button("Read screenshot") { choosingImage = true }
+                    if speechModel != nil { Button("Record voice") { record() } }
+                    else { Button("Install Whisper for voice input") { deploy(ModelManifest.whisperLargeV3Turbo.id) } }
+                    Button("New event") { prepare(.event) }
+                    Button("New reminder") { prepare(.reminder) }
+                } label: {
+                    Label("Voice and actions", systemImage: "plus.circle").labelStyle(.iconOnly).frame(width: 28, height: 40)
+                }
+                Button { send(input, useAgent: agentEnabled) } label: {
+                    Label("Send", systemImage: "arrow.up.circle.fill").font(.largeTitle).labelStyle(.iconOnly)
+                        .frame(height: 40)
+                }.disabled(busy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }.font(.title3).padding(.horizontal, 12).padding(.vertical, 8)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.primary.opacity(0.08)))
+    }
+
+    private var voiceBar: some View {
+        HStack(spacing: 10) {
+            PhotosPicker(selection: $photo, matching: .images) {
+                Label("Read screenshot", systemImage: "photo").labelStyle(.iconOnly)
+                    .font(.title2).frame(width: 46, height: 46)
+            }.disabled(busy)
+            VoiceCommandButton(phase: voice.phase, elapsed: recorder.elapsed, level: recorder.level,
+                               start: startVoice, move: { voice.move(up: $0) },
+                               release: releaseVoice, cancel: cancelVoice, hint: voiceHint)
+            if voice.phase == .idle {
+                Button { keyboardMode = true } label: {
+                    Label("Type a command", systemImage: "keyboard").labelStyle(.iconOnly)
+                        .font(.title2).frame(width: 46, height: 46)
+                }.disabled(busy).accessibilityIdentifier("assistant.keyboard")
+            } else {
+                Button(action: cancelVoice) {
+                    Label("Cancel", systemImage: "xmark.circle").labelStyle(.iconOnly)
+                        .font(.title2).frame(width: 46, height: 46)
+                }
+            }
+        }
+    }
+
+    private func voiceHint() {
+        guard !busy else { return }
+        if speechModel == nil { needsSpeech = true }
+        else { message = word("Hold to speak. Release to send, or slide up to cancel.") }
+    }
+
+    private func startVoice() {
+        guard !busy, phase == .active, voice.phase == .idle, input.isEmpty else { return }
+        guard let model = speechModel else { needsSpeech = true; return }
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: break
+        case .undetermined:
+            // A permission prompt breaks the current touch. Never start recording after the lift.
+            Task { @MainActor in
+                if await AVAudioApplication.requestRecordPermission() {
+                    message = word("Microphone ready. Hold to talk.")
+                } else { microphoneDenied = true }
+            }
+            return
+        default: microphoneDenied = true; return
+        }
+        voice.begin()
+        working = true
+        message = ""
+        scheduler.release()
+        let plan = agentEnabled
+        mediaJob = Task {
+            var command: String?
+            defer {
+                voice.cancel()
+                working = false
+                mediaJob = nil
+                if let command, !Task.isCancelled, phase == .active {
+                    send(command, useAgent: plan)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            guard let file = await recorder.record(seconds: RecordingPlan.longestSeconds,
+                                                   detectSpeech: true, holdToTalk: true) else {
+                if !Task.isCancelled { message = recorder.failure.map(describe) ?? word("Recording stopped.") }
+                return
+            }
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard !Task.isCancelled else { return }
+            guard voice.phase == .transcribing else {
+                message = word("Recording stopped before release. Nothing sent.")
+                return
+            }
+            do {
+                let text = try await media.readAudio(file, engine: scheduler.engine, store: model.store, entry: model.entry)
+                try Task.checkCancellation()
+                command = voice.finish(text, active: phase == .active)
+                if command == nil { message = word("No speech detected. Try again closer to the microphone.") }
+            } catch {
+                if !Task.isCancelled { message = describe(Failure(error)) }
+            }
+        }
+    }
+
+    private func releaseVoice() {
+        guard voice.phase == .holding || voice.phase == .cancelling else { return }
+        if voice.release(recording: recorder.recording, active: phase == .active) {
+            recorder.stop()
+        } else {
+            recorder.cancel()
+            mediaJob?.cancel()
+            message = word("Nothing sent.")
+        }
+    }
+
+    private func cancelVoice() {
+        guard voice.phase != .idle else { return }
+        voice.cancel()
+        recorder.cancel()
+        mediaJob?.cancel()
+        message = word("Nothing sent.")
+    }
+
 
     private func clear() {
         guard !busy else { return }
@@ -415,6 +578,7 @@ struct AssistantView: View {
         meeting = nil
         routeInfo = ""
         input = ""
+        keyboardMode = false
         request = ""
         reply = ""
         message = ""
@@ -475,6 +639,7 @@ struct AssistantView: View {
     private func send(_ value: String, useAgent: Bool = false, meeting: AssistantReceipt? = nil) {
         guard !busy else { return }
         input = ""
+        keyboardMode = false
         message = ""
         reply = ""
         typing = false
@@ -511,6 +676,7 @@ struct AssistantView: View {
     }
 
     private func cancel() {
+        cancelVoice()
         recorder.cancel()
         mediaJob?.cancel()
         mailJob?.cancel()

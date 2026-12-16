@@ -147,7 +147,7 @@ struct ChatView: View {
                 if text.isEmpty {
                     Text("No text generated.").foregroundStyle(.secondary)
                 } else {
-                    Text(text).lineSpacing(4).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    MarkdownReply(text).equatable()
                 }
             }
         }

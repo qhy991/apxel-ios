@@ -52,6 +52,46 @@ struct InboxTests {
         InboxMessage(uid: 73, validity: 87, sender: "", subject: "", date: nil, unread: true)
     }
 
+    private var missingCount: String {
+        setup.replacingOccurrences(of: "* 31 EXISTS\r\n", with: "")
+    }
+
+    @Test func coremailOmittedExists() async throws {
+        let status = "* STATUS \"INBOX\" (MESSAGES 31 UIDVALIDITY 87)\r\nA4 OK status\r\n"
+        let header = "Subject: Example\r\n\r\n"
+        let fetch = "* 31 FETCH (UID 73 FLAGS () BODY[HEADER.FIELDS (FROM SUBJECT DATE)] {\(header.utf8.count)}\r\n\(header))\r\nA5 OK done\r\n"
+        let pipe = Replay(missingCount + status + fetch, chunk: 1)
+        let items = try await session(pipe).list()
+        #expect(items.first?.subject == "Example")
+        #expect(items.first?.id == message.id)
+        let commands = await pipe.commands
+        #expect(commands.count == 5)
+        #expect(commands.contains("A4 STATUS INBOX (MESSAGES UIDVALIDITY)\r\n"))
+        #expect(commands.last?.hasPrefix("A5 FETCH 12:31 ") == true)
+
+        let empty = Replay(missingCount + "* STATUS INBOX (uidvalidity 87 messages 0)\r\nA4 OK status\r\n")
+        #expect(try await session(empty).list().isEmpty)
+        #expect(await empty.commands.count == 4)
+    }
+
+    @Test func statusMustReferToSameInbox() async throws {
+        for status in ["* STATUS INBOX (MESSAGES 2 UIDVALIDITY 88)", "* STATUS INBOX (MESSAGES 2)",
+                       "* STATUS Archive (MESSAGES 2 UIDVALIDITY 87)", "* STATUS INBOX (UIDVALIDITY 87)"] {
+            let pipe = Replay(missingCount + status + "\r\nA4 OK done\r\n")
+            let error: InboxError = status.contains("88") ? .changed : .mailboxState
+            await #expect(throws: error) { try await session(pipe).list() }
+            #expect(await pipe.commands.count == 4)
+        }
+    }
+
+    @Test func previewDoesNotRequireExists() async throws {
+        let data = "Content-Type: text/plain\r\n\r\nhello"
+        let pipe = Replay(missingCount + "* 31 FETCH (UID 73 RFC822.SIZE \(data.utf8.count) BODY[]<0> {\(data.utf8.count)}\r\n\(data))\r\nA4 OK done\r\n")
+        let result = try await session(pipe).preview(message)
+        #expect(result.text == "hello")
+        #expect(await pipe.commands.last?.hasPrefix("A4 UID FETCH 73 ") == true)
+    }
+
     @Test func bodyCannotBecomeProtocol() async throws {
         let content = "Content-Type: text/plain; charset=utf-8\r\n\r\n请明天回复\r\nA4 NO text\r\n> Previous request"
         let pipe = Replay(setup + "* 31 FETCH (UID 73 RFC822.SIZE 200000 BODY[]<0> {\(content.utf8.count)}\r\n\(content))\r\nA4 OK done\r\n")

@@ -167,27 +167,35 @@ struct DeployView: View {
     }
 
     private var downloadSheet: some View {
-        NavigationStack {
+        let singleSource = model.entry == ModelManifest.botPsy
+        let source: DownloadProvider = singleSource ? .huggingFace : provider
+        return NavigationStack {
             Form {
                 Section {
                     LabeledContent(model.entry.displayName, value: size(model.entry.totalBytes))
-                    Picker("Download source", selection: $provider) {
-                        ForEach(DownloadProvider.allCases, id: \.self) { option in
-                            Text(verbatim: option.rawValue).tag(option)
+                    if singleSource {
+                        LabeledContent("Download source", value: source.rawValue)
+                        Text("BF16 download. Quantized to 4-bit on device when opened. Choose the planner in Assistant.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Picker("Download source", selection: $provider) {
+                            ForEach(DownloadProvider.allCases, id: \.self) { option in
+                                Text(verbatim: option.rawValue).tag(option)
+                            }
                         }
                     }
-                    if let repo = model.entry.repository(provider: provider) {
+                    if let repo = model.entry.repository(provider: source) {
                         Link(destination: repo.page) {
                             Label("Model card and license", systemImage: "arrow.up.right.square")
                         }
                     }
                     Toggle("Allow cellular data", isOn: $cellular)
                 } footer: {
-                    Text("Keep the app open. You can pause and resume from either source. Each file is checked with SHA-256 before use.")
+                    Text("Keep the app open. You can pause and resume the download. Each file is checked with SHA-256 before use.")
                 }
                 Button {
                     confirmDownload = false
-                    model.download(cellular: cellular, provider: provider)
+                    model.download(cellular: cellular, provider: source)
                 } label: {
                     Text("Download").frame(maxWidth: .infinity).font(.headline)
                 }

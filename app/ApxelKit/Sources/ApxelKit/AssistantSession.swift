@@ -78,7 +78,7 @@ public final class AssistantSession {
         output = .review
     }
 
-    public typealias Resolver = @MainActor (String) async throws -> String
+    public typealias Resolver = @MainActor (PlannerRequest) async throws -> String
 
     public func submit(_ text: String, now: Date = Date(), calendar: Calendar = .current,
                        autoRead: Bool = false, resolve: Resolver? = nil) async {
@@ -93,7 +93,7 @@ public final class AssistantSession {
             running = true
             defer { running = false }
             var selection: ExpenseQuery.Tool?
-            if let resolve, let reply = try? await resolve(ExpenseQuery.prompt(for: text)) {
+            if let resolve, let reply = try? await resolve(.expense(text)) {
                 selection = ExpenseQuery.decode(reply)
             }
             guard !Task.isCancelled else { return }
@@ -121,7 +121,7 @@ public final class AssistantSession {
                 return
             }
             running = true
-            let answer = try? await resolve(AssistantToolCall.prompt(for: planner.primaryRequest(request)))
+            let answer = try? await resolve(.schedule(planner.primaryRequest(request)))
             running = false
             guard !Task.isCancelled else { return }
             let proposal = answer.flatMap { AssistantToolCall.decode($0, request: text) }
@@ -250,7 +250,7 @@ public final class AssistantSession {
                 if early == late {
                     choice = .only
                 } else if let resolve {
-                    let prompt = BookingOptions.prompt(request: text, early: early, late: late, calendar: calendar)
+                    let prompt = PlannerRequest.booking(text, early: early, late: late, calendar: calendar)
                     let answer = try? await resolve(prompt)
                     guard !Task.isCancelled else { return }
                     choice = answer.map(BookingOptions.decode) ?? .manual

@@ -165,6 +165,15 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
         #endif
     }
 
+    func plan(_ text: String, tools: String, maxTokens: Int,
+              onPiece: @escaping @Sendable (StreamPiece) -> Void) async throws -> TurnStats {
+        #if APXEL_ENGINE
+        return try await turn(isReroll: false, text: text, tools: tools, maxTokens: maxTokens, onPiece: onPiece)
+        #else
+        throw EngineError.unavailable
+        #endif
+    }
+
     func reroll(_ text: String?, maxTokens: Int, onPiece: @escaping @Sendable (StreamPiece) -> Void) async throws -> TurnStats {
         #if APXEL_ENGINE
         return try await turn(isReroll: true, text: text, maxTokens: maxTokens, onPiece: onPiece)
@@ -376,7 +385,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
         }
     }
 
-    private func turn(isReroll: Bool, text: String?, maxTokens: Int,
+    private func turn(isReroll: Bool, text: String?, tools: String? = nil, maxTokens: Int,
                       onPiece: @escaping @Sendable (StreamPiece) -> Void) async throws -> TurnStats {
         try await withCheckedThrowingContinuation { continuation in
             onEngineThread {
@@ -412,7 +421,12 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
                         } } ?? apx_chat_reroll_cancellable(chat, stop, nil, Int32(maxTokens), sink.callback, sink.pointer)
                     }
                     return (text ?? "").withCString { pointer in
-                        apx_chat_send_cancellable(chat, stop, pointer, Int32(maxTokens), sink.callback, sink.pointer)
+                        if let tools {
+                            return tools.withCString {
+                                apx_chat_plan(chat, stop, pointer, $0, Int32(maxTokens), sink.callback, sink.pointer)
+                            }
+                        }
+                        return apx_chat_send_cancellable(chat, stop, pointer, Int32(maxTokens), sink.callback, sink.pointer)
                     }
                 }
                 self.locked {

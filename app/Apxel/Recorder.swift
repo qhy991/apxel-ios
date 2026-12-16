@@ -10,6 +10,7 @@ final class Recorder {
     private(set) var busy = false
     private(set) var recording = false
     private(set) var elapsed = 0
+    private(set) var level: CGFloat = 0
     private(set) var failure: Failure?
     private var recorder: AVAudioRecorder?
     private var cancelled = false
@@ -23,12 +24,14 @@ final class Recorder {
         stop()
     }
 
-    func record(seconds: Int, detectSpeech: Bool = false, onPrefix: ((Data) -> Void)? = nil) async -> URL? {
+    func record(seconds: Int, detectSpeech: Bool = false, holdToTalk: Bool = false,
+                onPrefix: ((Data) -> Void)? = nil) async -> URL? {
         guard !busy, RecordingPlan.accepts(seconds) else { return nil }
         busy = true
         cancelled = false
         failure = nil
         elapsed = 0
+        level = 0
         defer { busy = false }
         guard await AVAudioApplication.requestRecordPermission() else {
             failure = .system(word("Allow microphone access for Apxel in Settings to record audio."))
@@ -68,8 +71,11 @@ final class Recorder {
             while audio.isRecording {
                 if detectSpeech {
                     audio.updateMeters()
-                    if endpoint.update(decibels: audio.averagePower(forChannel: 0)) ||
-                        (!endpoint.started && audio.currentTime >= 8) {
+                    let power = audio.averagePower(forChannel: 0)
+                    let ended = endpoint.update(decibels: power)
+                    if holdToTalk {
+                        level = min(1, max(0, CGFloat(power + 55) / 40))
+                    } else if ended || (!endpoint.started && audio.currentTime >= 8) {
                         audio.stop()
                         break
                     }

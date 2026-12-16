@@ -46,6 +46,10 @@ public extension ModelEntry {
             return ModelRepository("LiquidAI/LFM3-Omni-2B-GGUF", provider: provider,
                 modelScope: "c70b40d1504cf2bcc02f1b17baa196d04471b1e3",
                 huggingFace: "d508b88f08a5b4286f2d2805a6a8d69a0ff44c72")
+        case ModelManifest.botPsy.id:
+            guard provider == .huggingFace else { return nil }
+            return ModelRepository("qvac/BotPsy-0.8B", provider: provider,
+                modelScope: "", huggingFace: "24561e9681643eaf807fc28b0875210cb17f89c1")
         case ModelManifest.qwen3_06B.id:
             return ModelRepository("Qwen/Qwen3-0.6B", provider: provider,
                 modelScope: "09b42cad3d112e832108974449ccb5e8e0f5b5d1",
@@ -104,6 +108,23 @@ public extension ModelManifest {
                       sha256: "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"),
         ])
 
+
+    static let botPsy = ModelEntry(
+        id: "botpsy-0.8b", displayName: "BotPsy-0.8B · Q4", purpose: .chat,
+        files: [
+            ModelFile(role: .weights, path: "model.safetensors", bytes: 1_706_030_528,
+                      sha256: "9a52e9fb1552e8592542e3de8104af9040b56c60644f5a9c2c270621a3b0ab48"),
+            ModelFile(role: .tokenizer, path: "tokenizer.json", bytes: 19_989_325,
+                      sha256: "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523"),
+            ModelFile(role: .chatTemplate, path: "chat_template.jinja", bytes: 7_791,
+                      sha256: "6d877b321d680a20c0778b676dda2eb686f641ec47ad1ebaa9e53044dc8a1399"),
+            ModelFile(role: .config, path: "config.json", bytes: 2_701,
+                      sha256: "1dd43fe49e93b4778f67be093bf1d03b3a6cadf487ff5585ab7ffb2b34631543"),
+            ModelFile(role: .config, path: "tokenizer_config.json", bytes: 1_088,
+                      sha256: "7b3bf3dbd1c328005a05f31e7f00b4256aaad4768bfd87335d78ad99348ee5bb"),
+            ModelFile(role: .config, path: "generation_config.json", bytes: 208,
+                      sha256: "c68411d8f1d3edc74220e0edd218c14b4358cc611fb1f9e722bd17fe4e7fef5b"),
+        ])
 
     static let qwen3_06B = ModelEntry(
         id: "qwen3-0.6b", displayName: "Qwen3-0.6B", purpose: .chat,

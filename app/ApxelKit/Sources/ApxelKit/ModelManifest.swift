@@ -148,7 +148,7 @@ public enum ModelManifest {
         ])
 
     public static let all: [ModelEntry] = [
-        miniCPM5_15B, qwen3_06B, lfm3Q4, lfm3, miniCPM5_2B, qwen3TTS, whisperLargeV3Turbo, d3, clef, lfm3Omni,
+        miniCPM5_15B, qwen3_06B, botPsy, lfm3Q4, lfm3, miniCPM5_2B, qwen3TTS, whisperLargeV3Turbo, d3, clef, lfm3Omni,
     ]
 
     public static func entry(id: String) -> ModelEntry? {

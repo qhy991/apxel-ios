@@ -241,7 +241,9 @@ public final class SpeechRun: @unchecked Sendable {
     /// there to transcribe. The two producers share the folder: a Speak run and
     /// a microphone take both carry a UTC stamp, and a second run in the same
     /// second carries a trailing `-N`, so the stamp is the first key and the run
-    /// number the second; a name of another shape sorts as itself.
+    /// number the second. A name of neither shape is still listed, because a
+    /// page offers every WAV in the folder, including one copied in; it carries
+    /// no stamp, so it sorts below every name that does.
     public static func wavFiles(in directory: URL = SpeechRun.defaultDirectory()) -> [URL] {
         let contents = (try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
@@ -249,14 +251,16 @@ public final class SpeechRun: @unchecked Sendable {
             .sorted { newestFirst($0) > newestFirst($1) }
     }
 
-    /// What a listing sorts on: the stamp a name carries, its run number, and
-    /// the stem itself. A name of another shape is its own stamp, as run 1. The
+    /// What a listing sorts on: whether the name carries a stamp at all, then
+    /// the stamp, the run number, and the stem itself. A name of neither shape
+    /// has no stamp to read, so it cannot claim to be the newest and takes the
+    /// low keyword; its stem then orders it among the others of its kind. The
     /// stem is the last key so the order stays total when a Speak file and a
     /// take carry the same second.
-    private static func newestFirst(_ url: URL) -> (stamp: String, run: Int, stem: String) {
+    private static func newestFirst(_ url: URL) -> (stamped: Int, stamp: String, run: Int, stem: String) {
         let stem = url.deletingPathExtension().lastPathComponent
-        let parsed = AudioNaming.parse(stem)
-        return (parsed?.stamp ?? stem, parsed?.run ?? 1, stem)
+        guard let parsed = AudioNaming.parse(stem) else { return (0, stem, 1, stem) }
+        return (1, parsed.stamp, parsed.run, stem)
     }
 
     /// What the run is doing, for a screen to show.

@@ -7,8 +7,10 @@ public enum AssistantWork: Sendable, Equatable {
 
 /// All selection is over already verified, locally installed entries. No task starts a download.
 public enum AssistantRouting {
+    public static let planners = [ModelManifest.botPsy, ModelManifest.miniCPM5_2B, ModelManifest.qwen3_06B, ModelManifest.miniCPM5_15B]
+
     public static func select(_ work: AssistantWork, installed: [ModelEntry], preferred: String?,
-                              warm: String?, constrained: Bool) -> ModelEntry? {
+                              warm: String?, constrained: Bool, planner: String? = nil) -> ModelEntry? {
         func first(_ entries: [ModelEntry]) -> ModelEntry? {
             for candidate in entries where installed.contains(candidate) { return candidate }
             return nil
@@ -16,13 +18,12 @@ public enum AssistantRouting {
         if work == .transcription {
             return first([ModelManifest.whisperLargeV3Turbo, ModelManifest.lfm3Omni])
         }
-        let small: [ModelEntry] = [ModelManifest.miniCPM5_2B, ModelManifest.qwen3_06B]
         if work == .planning {
-            // LFM's current chat template can spend the entire routing budget on reasoning.
-            // Don't start a large model just to classify a request on a hot phone.
-            let allowed = constrained ? [ModelManifest.qwen3_06B] : small + [ModelManifest.miniCPM5_15B]
-            if let entry = allowed.first(where: { $0.id == warm && installed.contains($0) }) { return entry }
-            return first(allowed)
+            if constrained { return first([ModelManifest.qwen3_06B]) }
+            let available = planners.filter { installed.contains($0) }
+            if let selected = available.first(where: { $0.id == planner }) { return selected }
+            if available.contains(ModelManifest.botPsy) { return ModelManifest.botPsy }
+            return available.first { $0.id == warm } ?? available.first
         }
         let chats = installed.filter { $0.chat != nil }
         if constrained {
@@ -44,16 +45,18 @@ public final class AssistantScheduler {
     public private(set) var installed: [ModelEntry] = []
     private var store: ModelStore?
     private var preferred: String?
+    private var planner: String?
     private var discardAfterRun = false
     private var epoch = 0
 
     public init(engine: ApxEngine) { self.engine = engine }
 
-    public func configure(installed: [ModelEntry], preferred: String?, store: ModelStore) {
+    public func configure(installed: [ModelEntry], preferred: String?, store: ModelStore, planner: String? = nil) {
         if self.preferred != preferred || current.map({ !installed.contains($0.entry) }) == true {
             release()
         }
         self.installed = installed
+        self.planner = planner
         self.preferred = preferred
         self.store = store
     }
@@ -65,7 +68,7 @@ public final class AssistantScheduler {
 
     public func selected(for job: AssistantWork) -> ModelEntry? {
         AssistantRouting.select(job, installed: installed, preferred: preferred,
-                                warm: current?.isOpen == true ? current?.entry.id : nil, constrained: constrained)
+                                warm: current?.isOpen == true ? current?.entry.id : nil, constrained: constrained, planner: planner)
     }
 
     public func release() {
@@ -80,11 +83,22 @@ public final class AssistantScheduler {
         release()
     }
 
+    public func generate(_ request: PlannerRequest, for job: AssistantWork) async throws -> String {
+        guard job == .planning else { throw EngineError.unavailable }
+        return try await run(request.prompt, for: job, request: request)
+    }
+
     public func generate(_ prompt: String, for job: AssistantWork) async throws -> String {
+        try await run(prompt, for: job, request: nil)
+    }
+
+    private func run(_ prompt: String, for job: AssistantWork, request: PlannerRequest?) async throws -> String {
         try Task.checkCancellation()
         guard job != .transcription, work == nil, let store, let entry = selected(for: job) else {
             throw EngineError.unavailable
         }
+        let native = entry == ModelManifest.botPsy ? request : nil
+        let tools = try native?.schema()
         if current?.entry != entry {
             release()
             let next = ApxelModel(engine: engine, store: store, entry: entry)
@@ -107,21 +121,25 @@ public final class AssistantScheduler {
                 current.newConversation()
             }
         }
-        current.thinking = false
+        current.thinking = tools != nil
         current.maxTokens = switch job {
-        case .planning: 80
-        case .mail: 384
-        default: 512
+        case .planning: tools == nil ? 128 : 512
+        case .mail: constrained ? 384 : 1024
+        default: constrained ? 512 : 2048
         }
         await current.openModel()
         guard epoch == ticket, !Task.isCancelled else { throw CancellationError() }
         guard current.isOpen else { throw EngineError.refused(current.failure?.message ?? entry.displayName) }
         if job != .conversation { current.newConversation() }
-        await current.send(prompt)
+        await current.send(native?.input ?? prompt, tools: tools)
         guard epoch == ticket, !Task.isCancelled else { throw CancellationError() }
         if let failure = current.failure { throw EngineError.refused(failure.message) }
         guard let last = current.messages.last, last.role == .assistant, !last.text.isEmpty else {
             throw EngineError.unavailable
+        }
+        if let native {
+            guard let call = native.decode(last.text) else { throw EngineError.unavailable }
+            return call
         }
         return last.text
     }

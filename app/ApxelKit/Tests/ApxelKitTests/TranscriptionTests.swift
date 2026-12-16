@@ -367,13 +367,17 @@ struct TranscriptionTests {
             try Data("x".utf8).write(to: scratch.appendingPathComponent("\(name).wav"))
         }
         try Data("not audio".utf8).write(to: scratch.appendingPathComponent("speak-20261215-091528.report.txt"))
+        // A file the app did not name carries no stamp, so it is listed, and it
+        // is listed last: a page that calls its listing newest first must not
+        // head it with a name it cannot date.
+        try Data("x".utf8).write(to: scratch.appendingPathComponent("s10-speech-run-1.wav"))
         // The two sources share the folder and sort by the time they carry, not
         // by the letters of their prefix. A Speak file and a take of the same
         // second and run fall back to the stem, so the order stays total.
         let listed = SpeechRun.wavFiles(in: scratch)
         #expect(listed.map(\.lastPathComponent)
             == ["record-20261216-101500.wav", "speak-20261215-091749.wav", "speak-20261215-091528-2.wav",
-                "speak-20261215-091528.wav", "record-20261215-091528.wav"])
+                "speak-20261215-091528.wav", "record-20261215-091528.wav", "s10-speech-run-1.wav"])
 
         // A name read back is the stamp it carries and its run number of that
         // second, without the prefix of the producer that wrote it. The stamp

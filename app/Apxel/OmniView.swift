@@ -125,7 +125,7 @@ struct OmniView: View {
                                     else {
                                         Button {
                                             if reader.speaking { stopReading() }
-                                            else { stopReading(); reader.speak(String(formattedAnswer.characters)) }
+                                            else { stopReading(); reader.speak(ReplyMarkdown(answer).plainText) }
                                         } label: {
                                             if reader.speaking { Label("Stop reading", systemImage: "stop.circle") }
                                             else { Label("Read aloud", systemImage: "speaker.wave.2") }
@@ -134,7 +134,7 @@ struct OmniView: View {
                                     }
                                 }
                                 if answer.isEmpty { Text("Processing on device…").foregroundStyle(.secondary) }
-                                else { Text(formattedAnswer).textSelection(.enabled).lineSpacing(4) }
+                                else { MarkdownReply(answer).equatable() }
                                 if let result {
                                     voiceControls
                                     if result.omitted > 0 {
@@ -265,7 +265,7 @@ struct OmniView: View {
                     let wasPlaying = voice.isPlaying
                     stopReading()
                     if wasPlaying { return }
-                    let sample = String(formattedAnswer.characters.prefix(80))
+                    let sample = String(ReplyMarkdown(answer).plainText.prefix(80))
                     problem = nil
                     voiceJob = Task {
                         defer { voiceJob = nil }
@@ -294,16 +294,6 @@ struct OmniView: View {
             Text("Experimental · First 6 seconds or less, in English or Chinese. Words may vary.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-    }
-
-    private var formattedAnswer: AttributedString {
-        // Keep the streaming path cheap. Render inline emphasis once the answer is complete.
-        guard !running, var content = try? AttributedString(markdown: answer,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
-            return AttributedString(answer)
-        }
-        content.link = nil
-        return content
     }
 
     private func suggestion(_ title: String.LocalizationValue, icon: String) -> some View {

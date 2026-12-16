@@ -1156,13 +1156,13 @@
         }
       }
     },
-    "Keep the app open. You can pause and resume from either source. Each file is checked with SHA-256 before use.": {
+    "Keep the app open. You can pause and resume the download. Each file is checked with SHA-256 before use.": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请保持 App 在前台。暂停后可切换下载源继续下载，所有文件通过 SHA-256 校验后才能使用。"
+            "value": "请保持 App 在前台。下载可暂停和继续，所有文件通过 SHA-256 校验后才能使用。"
           }
         }
       }
@@ -5171,6 +5171,50 @@
         }
       }
     },
+    "BF16 download. Quantized to 4-bit on device when opened. Choose the planner in Assistant.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载 BF16 权重，打开时在本机量化为 4 位。可在助手页面切换工具调用模型。"
+          }
+        }
+      }
+    },
+    "Agent model": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手模型"
+          }
+        }
+      }
+    },
+    "Automatic": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        }
+      }
+    },
+    "Install BotPsy": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装 BotPsy"
+          }
+        }
+      }
+    },
     "Copy": {
       "extractionState": "manual",
       "localizations": {
@@ -6964,13 +7008,35 @@
         }
       }
     },
-    "Could not safely display this response from 163.": {
+    "163 did not return the inbox status. Please refresh.": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "邮件响应过大或格式暂不支持。"
+            "value": "未能获取 163 收件箱状态，请刷新重试。"
+          }
+        }
+      }
+    },
+    "A mail response from 163 could not be parsed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解析 163 返回的邮件格式。"
+          }
+        }
+      }
+    },
+    "The response from 163 exceeded the size limit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "163 返回的数据超过了单次读取上限。"
           }
         }
       }
@@ -7345,6 +7411,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "给发件人写邮件"
+          }
+        }
+      }
+    },
+    "Hold to talk": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住说话"
+          }
+        }
+      }
+    },
+    "Release to send": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "松开发送"
+          }
+        }
+      }
+    },
+    "Release to cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "松开取消"
+          }
+        }
+      }
+    },
+    "Transcribing…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在转写…"
+          }
+        }
+      }
+    },
+    "Slide back to continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移回按钮继续说话"
+          }
+        }
+      }
+    },
+    "Slide up to cancel · 30s max": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上滑取消 · 最长 30 秒"
+          }
+        }
+      }
+    },
+    "Recognizing speech on device": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在本机识别语音"
+          }
+        }
+      }
+    },
+    "Type a command": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘输入"
+          }
+        }
+      }
+    },
+    "Activate to record, then activate again to send.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "激活开始录音，再次激活发送。"
+          }
+        }
+      }
+    },
+    "Voice input needs a model": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音输入需要本地模型"
+          }
+        }
+      }
+    },
+    "Install Whisper or Omni in Deploy to recognize speech on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在「部署」中安装 Whisper 或 Omni，即可在本机识别语音。"
+          }
+        }
+      }
+    },
+    "Microphone access needed": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要麦克风权限"
+          }
+        }
+      }
+    },
+    "Hold to speak. Release to send, or slide up to cancel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住说话，松开发送，上滑取消。"
+          }
+        }
+      }
+    },
+    "Microphone ready. Hold to talk.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风已就绪，请按住说话。"
+          }
+        }
+      }
+    },
+    "Recording stopped before release. Nothing sent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音到时或被中断，未发送。请重新按住说话。"
+          }
+        }
+      }
+    },
+    "Nothing sent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消，未发送。"
           }
         }
       }

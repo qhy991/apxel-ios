@@ -24,7 +24,11 @@ private actor ReceiptScanner {
         try JSONEncoder().encode(book).write(to: file, options: [.atomic, .completeFileProtection])
     }
 
-    private func read(_ asset: PHAsset) throws -> [ReceiptLine]? {
+    private let engine = makeEngine()
+    private let media = OmniMedia()
+    private let omni = OmniSession()
+
+    private func read(_ asset: PHAsset, allowReview: Bool, crop: inout Data?) throws -> [ReceiptLine]? {
         let options = PHImageRequestOptions()
         options.isNetworkAccessAllowed = false
         options.isSynchronous = true
@@ -108,7 +112,7 @@ private actor ReceiptScanner {
         numbers.recognitionLanguages = inlineAmount ? ["zh-Hans", "en-US"] : ["en-US"]
         numbers.usesLanguageCorrection = false
         try handler.perform([numbers])
-        return rows.map { box, candidate in
+        let checked = rows.map { box, candidate in
             let verified = numbers.results?.contains { other in
                 let overlap = box.intersection(other.boundingBox)
                 guard overlap.height > box.height * 0.6, overlap.width > box.width * 0.45,
@@ -117,9 +121,37 @@ private actor ReceiptScanner {
             } ?? false
             return ReceiptLine(candidate.string, confidence: candidate.confidence, verifiedDigits: verified)
         }
+        if allowReview, ReceiptReader.read(checked, date: date)?.pending == true {
+            let boxes = rows.filter { _, text in
+                text.string.range(of: #"付款|支付|交易|实付|[¥￥]|[0-9]\.[0-9]{2}"#, options: .regularExpression) != nil
+            }.map(\.0)
+            let area = boxes.reduce(CGRect.null) { $0.union($1) }
+            if !area.isNull {
+                let w = CGFloat(image.width), h = CGFloat(image.height)
+                let rect = CGRect(x: area.minX * w, y: (1 - area.maxY) * h, width: area.width * w, height: area.height * h)
+                    .insetBy(dx: -w * 0.06, dy: -h * 0.03)
+                if let region = image.cropping(to: rect.intersection(CGRect(x: 0, y: 0, width: w, height: h))) {
+                    crop = UIImage(cgImage: region).pngData()
+                }
+            }
+        }
+        return checked
     }
 
-    func scan(from since: Date, book: ExpenseBook) throws -> (ExpenseBook, Bool) {
+    private func review(_ crop: Data, folder: URL) async throws -> String {
+        let pixels = try await media.downsample(crop)
+        try Task.checkCancellation()
+        let answer = try await omni.ask(on: engine, folder: folder,
+            question: "这是付款截图。仅当付款成功且未退款时输出实际支付的人民币金额，保留两位小数，不要货币符号。待付款、失败、退款或无法确认时只输出 NONE。不要解释。",
+            history: [], photo: pixels, sound: Data(), limit: 24, publish: { _ in })
+        return answer.text
+    }
+
+    func scan(from since: Date, book: ExpenseBook, allowReview: Bool) async throws -> (ExpenseBook, Bool) {
+        let store = ModelStore(root: ModelStore.defaultRoot())
+        let canReview = allowReview && store.isPlaced(ModelManifest.lfm3Omni)
+        var usedOmni = false
+        defer { if usedOmni { omni.releaseModel(on: engine) } }
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "creationDate >= %@ AND (mediaSubtypes & %d) != 0",
                                         since as NSDate, PHAssetMediaSubtype.photoScreenshot.rawValue)
@@ -138,8 +170,18 @@ private actor ReceiptScanner {
             let asset = assets.object(at: i)
             guard let date = asset.creationDate, date >= since, asset.mediaSubtypes.contains(.photoScreenshot),
                   !updated.hasProcessed(asset.localIdentifier, at: date) else { continue }
-            guard let lines = try? autoreleasepool(invoking: { try read(asset) }) else { continue }
-            let result = updated.ingest(lines, asset: asset.localIdentifier, date: date)
+            var crop: Data?
+            guard let lines = try? autoreleasepool(invoking: { try read(asset, allowReview: canReview, crop: &crop) }) else { continue }
+            var answer: String?
+            let system = ProcessInfo.processInfo
+            if canReview, let crop, !system.isLowPowerModeEnabled,
+               system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
+               await MainActor.run(body: { UIApplication.shared.applicationState == .active }) {
+                usedOmni = true
+                answer = try? await review(crop, folder: store.home(ModelManifest.lfm3Omni))
+            }
+            try Task.checkCancellation()
+            let result = updated.ingest(lines, asset: asset.localIdentifier, date: date, visualAnswer: answer)
             #if DEBUG
             outcomes.append(result.rawValue)
             #endif
@@ -245,7 +287,7 @@ final class ExpenseTracker {
             if !observing && !background { PHPhotoLibrary.shared().register(observer); observing = true }
             if !background { schedule() }
             repeat {
-                let (next, more) = try await worker.scan(from: since, book: book)
+                let (next, more) = try await worker.scan(from: since, book: book, allowReview: !background)
                 book = next
                 if !more || background || UIApplication.shared.applicationState != .active { break }
                 await Task.yield()

@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Apxel</h1>
 <p align="center"><strong>在 iPhone 上，把照片、录音和问题一起交给本地模型。</strong></p>
-<p align="center"><a href="README.md">English</a> · <a href="docs/install-iphone.zh-CN.md">在自己的 iPhone 上安装</a> · <a href="#模型清单">10 个模型</a> · <a href="LICENSE">Apache-2.0</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="docs/install-iphone.zh-CN.md">在自己的 iPhone 上安装</a> · <a href="#模型清单">11 个模型</a> · <a href="LICENSE">Apache-2.0</a></p>
 
 Apxel 是一款基于 **[ApxInf](https://github.com/infinigence/ApxInf)** 构建的 iPhone 个人助手。iOS 版使用 [ApxInf Metal](https://github.com/qhy991/apxinf-metal) 在设备上运行模型。引擎已集成与 **[MetalInfer](https://github.com/qhy991/metalinfer)** 共用的因果深度卷积和半维配对 RoPE 着色器，构建时无需单独下载 MetalInfer。
 
@@ -16,6 +16,18 @@ Apxel 是一款基于 **[ApxInf](https://github.com/infinigence/ApxInf)** 构建
 </p>
 
 Apxel 是一款用 SwiftUI 开发的本地推理应用，支持 iOS 17.4 及以上版本。按需下载模型后，可以离线进行多模态问答、对话、语音合成、转写和文本分类。上图来自模拟器。
+
+## 选择助手模型
+
+在「部署 → 对话」安装 [BotPsy-0.8B](https://huggingface.co/qvac/BotPsy-0.8B)，再点助手输入栏的模型名，在自动选择和指定模型间切换。普通对话的模型可以单独选。自动模式会优先用已安装的 BotPsy，低电量模式或设备过热时改用已安装的 Qwen3 0.6B，否则退回快捷模式。
+
+BotPsy 通过 ApxInf 本地扩展运行 Qwen3.5 文本网络。下载的是原始权重，加载时将线性层量化为 4 位，仅支持文本，输入和输出合计最多 8192 个 token。助手通过模型原生工具模板生成单次调用，最多 512 个 token。工具名和参数需要通过校验，日程、提醒和发信仍需本人确认。
+
+截图记账优先使用系统 Vision。已安装 Omni 且设备状态允许时，应用在前台用付款区域复核不确定的金额。模型无法单独创建消费记录。退款、失败和有歧义的金额不会自动计入支出。
+
+## 按住说话
+
+在「部署」中安装 Whisper 或 Omni。长按助手底部正中的「按住说话」，看到「松开发送」后说出指令，例如「明天下午三点提醒我取快递」。松开后会在本机转写并自动提交给助手。上滑后松开可取消。首次授权麦克风后请重新按住，单次录音最长 30 秒。右侧键盘按钮可切回文字输入。保存提醒和发送邮件仍需确认。
 
 ## 连接 163 邮箱
 
@@ -97,6 +109,7 @@ xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID"
 | --- | --- | ---: |
 | **Omni** | [LFM3 Omni 2B Q4_K_M](https://modelscope.cn/models/LiquidAI/LFM3-Omni-2B-GGUF) · [分词器](https://modelscope.cn/models/LiquidAI/LFM3-Omni-2B-MLX-4bit) | **1.41 GB** |
 | 对话 | [Qwen3 0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) · 首次体验推荐 | 1.52 GB |
+| 助手、对话 | [BotPsy 0.8B](https://huggingface.co/qvac/BotPsy-0.8B) · Q4 | 1.73 GB |
 | 对话 | [LFM3 1.7B MLX 4-bit](https://huggingface.co/LiquidAI/LFM3-1.7B-MLX-4bit) | 0.99 GB |
 | 对话 | [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B) | 3.48 GB |
 | 对话 | [MiniCPM5 2B](https://huggingface.co/openbmb/MiniCPM5-2B) | 5.04 GB |

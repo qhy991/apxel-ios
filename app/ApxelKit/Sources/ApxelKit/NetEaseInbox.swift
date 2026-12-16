@@ -2,7 +2,7 @@ import Foundation
 import Network
 
 public enum InboxError: Error, Equatable {
-    case invalidAccount, authorization, access, connection, malformed, tooLarge, changed, keychain
+    case invalidAccount, authorization, access, connection, mailboxState, malformed, tooLarge, changed, keychain
 }
 
 /// The only supported host is the personal 163 service. No account data in errors or logs.
@@ -150,7 +150,7 @@ actor IMAPSession {
         throw InboxError.tooLarge
     }
 
-    private func open() async throws -> (Int, UInt32) {
+    private func open() async throws -> (count: Int?, validity: UInt32) {
         guard try await line().uppercased().hasPrefix("* OK") else { throw InboxError.connection }
         _ = try await command("LOGIN \"\(account.address)\" \"\(account.code)\"", denied: .authorization)
         _ = try await command(#"ID ("name" "Apxel" "version" "1.0" "vendor" "Apxel" "os" "iOS")"#)
@@ -162,12 +162,32 @@ actor IMAPSession {
             if let match = value.firstMatch(of: /^\* +(\d+) +EXISTS/) { count = Int(match.1) }
             if let match = value.firstMatch(of: /\[UIDVALIDITY +(\d+)\]/) { validity = UInt32(match.1) }
         }
-        guard let count, let validity else { throw InboxError.malformed }
+        guard let validity, validity > 0 else { throw InboxError.mailboxState }
         return (count, validity)
     }
 
+    // Coremail can acknowledge EXAMINE with UIDVALIDITY but no EXISTS.
+    // Never infer an empty inbox or use sequence numbers from a different mailbox generation.
+    private func statusCount(validity: UInt32) async throws -> Int {
+        let records = try await command("STATUS INBOX (MESSAGES UIDVALIDITY)", denied: .mailboxState)
+        for record in records {
+            let value = record.line.uppercased()
+            guard let match = value.wholeMatch(of: /\* +STATUS +(?:"INBOX"|INBOX) +\(([^()]*)\) */),
+                  let messages = match.1.firstMatch(of: /\bMESSAGES +(\d+)\b/),
+                  let count = UInt32(messages.1),
+                  let version = match.1.firstMatch(of: /\bUIDVALIDITY +(\d+)\b/),
+                  let current = UInt32(version.1) else { continue }
+            guard current == validity else { throw InboxError.changed }
+            return Int(count)
+        }
+        throw InboxError.mailboxState
+    }
+
     func list() async throws -> [InboxMessage] {
-        let (count, validity) = try await open()
+        let (exists, validity) = try await open()
+        let count: Int
+        if let exists { count = exists }
+        else { count = try await statusCount(validity: validity) }
         guard count > 0 else { return [] }
         let records = try await command("FETCH \(max(1, count - 19)):\(count) (UID FLAGS BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
         var messages: [UInt32: InboxMessage] = [:]

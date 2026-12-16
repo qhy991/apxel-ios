@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Apxel</h1>
 <p align="center"><strong>Ask your iPhone about a photo and a recording in the same question.</strong></p>
-<p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/install-iphone.md">Install on iPhone</a> · <a href="#pick-a-model">10 models</a> · <a href="LICENSE">Apache-2.0</a></p>
+<p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/install-iphone.md">Install on iPhone</a> · <a href="#pick-a-model">11 models</a> · <a href="LICENSE">Apache-2.0</a></p>
 
 Apxel is an iPhone personal assistant built on **[ApxInf](https://github.com/infinigence/ApxInf)**. The iOS build uses [ApxInf Metal](https://github.com/qhy991/apxinf-metal) for on-device inference. It includes the causal depthwise convolution and half-split RoPE shaders shared with **[MetalInfer](https://github.com/qhy991/metalinfer)**. No separate MetalInfer checkout is needed.
 
@@ -16,6 +16,18 @@ Apxel is an iPhone personal assistant built on **[ApxInf](https://github.com/inf
 </p>
 
 Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once and use it offline. Alongside multimodal questions, you can chat, synthesize speech, transcribe recordings and classify text. The screenshots above show the simulator UI.
+
+## Choose an assistant model
+
+Install [BotPsy-0.8B](https://huggingface.co/qvac/BotPsy-0.8B) under **Deploy → Chat**. Tap the model name above the Assistant input to choose a planner independently of Chat. Automatic mode prefers an installed BotPsy. Under low power or serious thermal pressure it uses an installed Qwen3 0.6B or falls back to Quick mode.
+
+The local ApxInf extension loads the text network from the original Qwen3.5 checkpoint and quantizes linear weights to four bits at load time. The combined text limit is 8,192 tokens. The assistant uses the native tool template with a 512-token planning limit and validates one proposed call. Review events, reminders and outgoing mail before confirming.
+
+Vision reads payment screenshots first. When Omni is installed and power and temperature allow, the foreground app can check an uncertain amount using a crop of the payment area. An Omni answer alone cannot add an expense. Refunds, failed payments and ambiguous amounts stay out of automatic totals.
+
+## Hold to talk
+
+Install Whisper or Omni in Deploy. Hold the center button at the bottom of Assistant, speak when it says **Release to send**, then release to transcribe locally and submit. Slide up and release to cancel. After granting microphone permission the first time, hold again. Recordings are limited to 30 seconds. Use the keyboard button for text entry. Saving reminders and sending emails still require confirmation.
 
 ## Connect 163 Mail
 
@@ -92,6 +104,7 @@ Open **Deploy**, choose a task and select a model. Tap **Download model**. The d
 | --- | --- | ---: |
 | **Omni** | [LFM3 Omni 2B Q4_K_M](https://modelscope.cn/models/LiquidAI/LFM3-Omni-2B-GGUF) · [tokenizer](https://modelscope.cn/models/LiquidAI/LFM3-Omni-2B-MLX-4bit) | **1.41 GB** |
 | Chat | [Qwen3 0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) · recommended first run | 1.52 GB |
+| Agent, chat | [BotPsy 0.8B](https://huggingface.co/qvac/BotPsy-0.8B) · Q4 | 1.73 GB |
 | Chat | [LFM3 1.7B MLX 4-bit](https://huggingface.co/LiquidAI/LFM3-1.7B-MLX-4bit) | 0.99 GB |
 | Chat | [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B) | 3.48 GB |
 | Chat | [MiniCPM5 2B](https://huggingface.co/openbmb/MiniCPM5-2B) | 5.04 GB |

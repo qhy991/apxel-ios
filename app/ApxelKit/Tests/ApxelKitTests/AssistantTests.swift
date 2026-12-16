@@ -210,9 +210,9 @@ extension AssistantTests {
         await store.setEvents([item("unavailable", 13, 14)])
         let request = "明天下午想花半个钟头跟老陈聊预算，能塞进去吗"
         await session.submit(request, now: now, calendar: calendar, autoRead: true) { prompt in
-            #expect(prompt.contains(request))
-            #expect(!prompt.contains("unavailable"))
-            if prompt.contains("[14:00,17:30]") { return #"{"tool":"early"}"# }
+            #expect(prompt.prompt.contains(request))
+            #expect(!prompt.prompt.contains("unavailable"))
+            if prompt.prompt.contains("[14:00,17:30]") { return #"{"tool":"early"}"# }
             return #"{"tool":"block","title":"跟老陈聊预算"}"#
         }
         let draft = try #require(session.draft)
@@ -292,7 +292,7 @@ extension AssistantTests {
         let store = CalendarStub()
         let session = AssistantSession(store: store)
         await session.submit("明天\n有哪些会", now: now, calendar: calendar, autoRead: true) { prompt in
-            #expect(prompt.contains("明天 有哪些会"))
+            #expect(prompt.prompt.contains("明天 有哪些会"))
             return #"{"tool":"agenda"}"#
         }
         guard case .proposed = session.output else { Issue.record("Missing preview"); return }
@@ -327,14 +327,14 @@ extension AssistantTests {
         let request = "明天下午帮我看看有没有一个小时，如果有就约张总聊项目进度，顺便给他写一封邀请邮件，提前十五分钟提醒我"
         await store.setEvents([item("private", 14, 16)])
         await session.submit(request, now: now, calendar: calendar) { prompt in
-            #expect(!prompt.contains("给他写一封邀请邮件"))
+            #expect(!prompt.prompt.contains("给他写一封邀请邮件"))
             return #"{"tool":"block","title":"帮我看看有没有一个小时，如果有就约张总聊项目进度"}"#
         }
         guard case .proposed(let action) = session.output else { Issue.record("missing proposal"); return }
         #expect(await store.reads == 0)
         await session.acceptProposal(action, now: now) { prompt in
-            #expect(prompt.contains("[13:00,17:00]"))
-            #expect(!prompt.contains("private"))
+            #expect(prompt.prompt.contains("[13:00,17:00]"))
+            #expect(!prompt.prompt.contains("private"))
             return #"{"tool":"late"}"#
         }
         let options = try #require(session.booking)
@@ -361,7 +361,7 @@ extension AssistantTests {
         for reply in [#"{"tool":"list"}"#, #"{"tool":"save"}"#, #"{"tool":"early","time":"22:00"}"#] {
             let session = AssistantSession(store: CalendarStub())
             await session.submit("明天下午找时间写报告", now: now, calendar: calendar, autoRead: true) { prompt in
-                prompt.contains("查到可用时间") ? reply : #"{"tool":"block","title":"写报告"}"#
+                prompt.prompt.contains("查到可用时间") ? reply : #"{"tool":"block","title":"写报告"}"#
             }
             #expect(session.draft == nil)
             let options = try #require(session.booking)
@@ -377,7 +377,7 @@ extension AssistantTests {
             await store.setEvents([item("busy", 13, end)])
             let session = AssistantSession(store: store)
             await session.submit("明天下午找时间写报告", now: now, calendar: calendar, autoRead: true) { prompt in
-                #expect(!prompt.contains("查到可用时间"))
+                #expect(!prompt.prompt.contains("查到可用时间"))
                 return #"{"tool":"block","title":"写报告"}"#
             }
             #expect(session.draft?.start == (end == 17 ? date(17, 17) : nil))
@@ -391,7 +391,7 @@ extension AssistantTests {
         let store = CalendarStub()
         let session = AssistantSession(store: store)
         await session.submit("本月消费", now: now, calendar: calendar, autoRead: true) { prompt in
-            #expect(prompt.hasSuffix("本月消费 =>"))
+            #expect(prompt.prompt.hasSuffix("本月消费 =>"))
             return #"{"tool":"merchants"}"#
         }
         guard case .expenses(let query) = session.output else { Issue.record("Missing ledger query"); return }
