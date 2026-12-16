@@ -1,10 +1,29 @@
 import Foundation
 
+public enum DownloadProvider: String, CaseIterable, Sendable {
+    case modelScope = "ModelScope"
+    case huggingFace = "Hugging Face"
+
+    fileprivate var base: URL {
+        switch self {
+        case .modelScope: URL(string: "https://modelscope.cn/models/")!
+        case .huggingFace: URL(string: "https://huggingface.co/")!
+        }
+    }
+}
+
 /// Files are fetched from immutable revisions and still verified against the manifest.
 public struct ModelRepository: Sendable {
+    public let provider: DownloadProvider
     public let name: String
     public let revision: String
-    public var page: URL { URL(string: "https://huggingface.co/")!.appendingPathComponent(name) }
+    public var page: URL { provider.base.appendingPathComponent(name) }
+
+    fileprivate init(_ name: String, provider: DownloadProvider, modelScope: String, huggingFace: String) {
+        self.provider = provider
+        self.name = name
+        revision = provider == .modelScope ? modelScope : huggingFace
+    }
 
     public func url(for file: ModelFile) -> URL {
         page.appendingPathComponent("resolve").appendingPathComponent(revision)
@@ -15,29 +34,50 @@ public struct ModelRepository: Sendable {
 public extension ModelEntry {
     var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
 
-    func repository(for role: ModelFile.Role = .weights) -> ModelRepository? {
+    func repository(for role: ModelFile.Role = .weights,
+                    provider: DownloadProvider = .modelScope) -> ModelRepository? {
         switch id {
         case ModelManifest.qwen3_06B.id:
-            return ModelRepository(name: "Qwen/Qwen3-0.6B", revision: "c1899de289a04d12100db370d81485cdf75e47ca")
+            return ModelRepository("Qwen/Qwen3-0.6B", provider: provider,
+                modelScope: "09b42cad3d112e832108974449ccb5e8e0f5b5d1",
+                huggingFace: "c1899de289a04d12100db370d81485cdf75e47ca")
         case ModelManifest.lfm3Q4.id:
-            return ModelRepository(name: "LiquidAI/LFM3-1.7B-MLX-4bit", revision: "91f34088d6946482cbcae11b85d4657093618c34")
+            return ModelRepository("LiquidAI/LFM3-1.7B-MLX-4bit", provider: provider,
+                modelScope: "804ec7a6ddc80f87aed1df19f1cf0aff07fc9812",
+                huggingFace: "91f34088d6946482cbcae11b85d4657093618c34")
         case ModelManifest.lfm3.id:
-            return ModelRepository(name: "LiquidAI/LFM3-1.7B", revision: "f382538cba9c99c6706a608e91c567c7b530b751")
+            return ModelRepository("LiquidAI/LFM3-1.7B", provider: provider,
+                modelScope: "cfb7a78ed6b7a29df2a32f34e3dfb4fe310b5f30",
+                huggingFace: "f382538cba9c99c6706a608e91c567c7b530b751")
         case ModelManifest.miniCPM5_2B.id:
-            return ModelRepository(name: "openbmb/MiniCPM5-2B", revision: "42433e90dad95123ab87729fd7011e7110629556")
+            return ModelRepository("openbmb/MiniCPM5-2B", provider: provider,
+                modelScope: "4e7a94716d4526da493d68962f475390e852954b",
+                huggingFace: "42433e90dad95123ab87729fd7011e7110629556")
         case ModelManifest.qwen3TTS.id:
-            return ModelRepository(name: "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", revision: "0c0e3051f131929182e2c023b9537f8b1c68adfe")
+            return ModelRepository("Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", provider: provider,
+                modelScope: "54dfa57e196341bfa4994c97ad1f0f874964eeab",
+                huggingFace: "0c0e3051f131929182e2c023b9537f8b1c68adfe")
         case ModelManifest.whisperLargeV3Turbo.id:
-            return ModelRepository(name: "mlx-community/whisper-large-v3-turbo-4bit", revision: "0f058d38170d183f9fdee07908f5b515d91793a8")
+            return ModelRepository("mlx-community/whisper-large-v3-turbo-4bit", provider: provider,
+                modelScope: "ffe75744aff6afee5b2f0b6699de07feaf7b7207",
+                huggingFace: "0f058d38170d183f9fdee07908f5b515d91793a8")
         case ModelManifest.miniCPM5_15B.id:
             if role != .weights {
-                return ModelRepository(name: "openbmb/MiniCPM5-15B-A2.5B", revision: "060a32668a2363f99451509bac436c103e7c5268")
+                return ModelRepository("openbmb/MiniCPM5-15B-A2.5B", provider: provider,
+                    modelScope: "e468db5654354e7e79b03da1c84c33de5b61b4ce",
+                    huggingFace: "060a32668a2363f99451509bac436c103e7c5268")
             }
-            return ModelRepository(name: "openbmb/MiniCPM5-15B-A2.5B-Q3_gud-LCO-GGUF", revision: "14ca103cf45a13b7d4bc0be0bf1958e907a40821")
+            return ModelRepository("openbmb/MiniCPM5-15B-A2.5B-Q3_gud-LCO-GGUF", provider: provider,
+                modelScope: "2aa1fc4ed1ac175b51121822cdf14b6b56a4ac0f",
+                huggingFace: "14ca103cf45a13b7d4bc0be0bf1958e907a40821")
         case ModelManifest.d3.id:
-            return ModelRepository(name: "vllm-sr/d3-lite", revision: "6c01fba14e74f63b70e1ef442b0b6d1b934339d5")
+            return ModelRepository("vllm-sr/d3-lite", provider: provider,
+                modelScope: "ad87ad866bd12f192998077ff694e4f661390884",
+                huggingFace: "6c01fba14e74f63b70e1ef442b0b6d1b934339d5")
         case ModelManifest.clef.id:
-            return ModelRepository(name: "mlx-community/clef-flash-4bit", revision: "b5adbe2c3a95200d4bf04a0727c8ec457157d5e1")
+            return ModelRepository("mlx-community/clef-flash-4bit", provider: provider,
+                modelScope: "e57b5a4a4a5d2138c7b9aab3fbf8b27abe117aca",
+                huggingFace: "b5adbe2c3a95200d4bf04a0727c8ec457157d5e1")
         default: return nil
         }
     }

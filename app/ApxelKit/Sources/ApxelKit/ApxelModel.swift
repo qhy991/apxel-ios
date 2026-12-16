@@ -166,13 +166,16 @@ public final class ApxelModel {
 
     public private(set) var partialBytes: Int64 = 0
     private var downloadTask: Task<Void, Never>?
+    public private(set) var downloadProvider: DownloadProvider?
     public var downloading: Bool { downloadTask != nil }
 
-    public func download(cellular: Bool) {
-        guard !busy, !downloading, !isPlaced, entry.repository() != nil else { return }
+    public func download(cellular: Bool, provider: DownloadProvider = .modelScope) {
+        guard !busy, !downloading, !isPlaced, entry.repository(provider: provider) != nil else { return }
+        downloadProvider = provider
         downloadTask = Task {
-            await importModel(from: .hosted(cellular: cellular))
+            await importModel(from: .hosted(cellular: cellular, provider: provider))
             downloadTask = nil
+            downloadProvider = nil
         }
     }
 

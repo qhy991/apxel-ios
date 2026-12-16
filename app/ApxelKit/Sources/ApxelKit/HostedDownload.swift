@@ -51,6 +51,20 @@ final class HostedDownload: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         }
     }
 
+    /// ModelScope can serve a valid suffix with HTTP 200 for non-LFS files.
+    /// A plain 200 is a full response. Validate ranges before touching the partial file.
+    static func writeOffset(for http: HTTPURLResponse, requested: Int64, expected: Int64) throws -> Int64 {
+        guard http.statusCode == 200 || http.statusCode == 206 else {
+            throw ImportError.httpStatus(http.statusCode)
+        }
+        let range = http.value(forHTTPHeaderField: "Content-Range")
+        if http.statusCode == 200 && range == nil { return 0 }
+        guard range == "bytes \(requested)-\(expected - 1)/\(expected)" else {
+            throw URLError(.badServerResponse)
+        }
+        return requested
+    }
+
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
                     didReceive response: URLResponse,
                     completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
@@ -58,17 +72,7 @@ final class HostedDownload: NSObject, URLSessionDataDelegate, @unchecked Sendabl
             guard let http = response as? HTTPURLResponse, http.url?.scheme == "https" else {
                 throw URLError(.badServerResponse)
             }
-            switch http.statusCode {
-            case 206:
-                let range = "bytes \(offset)-\(expected - 1)/\(expected)"
-                guard http.value(forHTTPHeaderField: "Content-Range") == range else {
-                    throw URLError(.badServerResponse)
-                }
-            case 200:
-                // A server ignoring Range returned the whole file. Never append it.
-                offset = 0
-            default: throw ImportError.httpStatus(http.statusCode)
-            }
+            offset = try Self.writeOffset(for: http, requested: offset, expected: expected)
             guard response.expectedContentLength < 0 || response.expectedContentLength == expected - offset else {
                 throw URLError(.badServerResponse)
             }

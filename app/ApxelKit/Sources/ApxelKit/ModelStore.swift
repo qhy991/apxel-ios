@@ -128,7 +128,7 @@ public enum ImportSource: Sendable {
     /// An HTTP folder that serves every file at its manifest path, on the
     /// local network.
     case download(base: URL)
-    case hosted(cellular: Bool)
+    case hosted(cellular: Bool, provider: DownloadProvider = .modelScope)
 
     var resumable: Bool {
         if case .hosted = self { return true }
@@ -261,8 +261,8 @@ public extension Deployment {
                 throw ImportError.missingFile(file.path)
             }
             try Importer.copy(from: url, to: destination, progress: progress)
-        case .hosted(let cellular):
-            guard let repository = entry.repository(for: file.role) else { throw URLError(.badURL) }
+        case .hosted(let cellular, let provider):
+            guard let repository = entry.repository(for: file.role, provider: provider) else { throw URLError(.badURL) }
             let transfer = HostedDownload(destination: destination, expected: file.bytes, report: progress)
             try await transfer.fetch(repository.url(for: file), cellular: cellular)
         case .download(let base):

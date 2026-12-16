@@ -144,6 +144,17 @@
         }
       }
     },
+    "%@ remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还剩 %@"
+          }
+        }
+      }
+    },
     "%@ sits in a folder, and a picked file carries none. Import this model from a folder.": {
       "extractionState": "manual",
       "localizations": {
@@ -738,6 +749,17 @@
         }
       }
     },
+    "Download source": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载源"
+          }
+        }
+      }
+    },
     "Downloading": {
       "extractionState": "manual",
       "localizations": {
@@ -745,17 +767,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在下载"
-          }
-        }
-      }
-    },
-    "Downloads from Hugging Face. Keep the app open. You can pause and resume. Each file is checked with SHA-256 before use.": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文件来自 Hugging Face。下载时请保持 App 在前台，可随时暂停和续传。所有文件通过 SHA-256 校验后才能使用。"
           }
         }
       }
@@ -965,6 +976,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "它的 sha256 是 %@；清单要求 %@。"
+          }
+        }
+      }
+    },
+    "Keep the app open. You can pause and resume from either source. Each file is checked with SHA-256 before use.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请保持 App 在前台。暂停后可切换下载源继续下载，所有文件通过 SHA-256 校验后才能使用。"
           }
         }
       }

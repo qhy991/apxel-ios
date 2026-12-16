@@ -13,6 +13,7 @@ struct DeployView: View {
     @State private var confirmDownload = false
     @State private var confirmRemoval = false
     @State private var confirmDiscard = false
+    @AppStorage("downloadProvider") private var provider: DownloadProvider = .modelScope
     @State private var cellular = false
     @State private var selectedChat: String?
     @State private var picking = false
@@ -131,6 +132,8 @@ struct DeployView: View {
                                 Text(size(item.entry.totalBytes))
                                 if item.isPlaced {
                                     Text("On device").foregroundStyle(Color.apxel)
+                                } else if item.downloading {
+                                    Text("Downloading")
                                 } else if item.partialBytes > 0 {
                                     Text("Paused")
                                 } else if item.entry == ModelManifest.qwen3_06B {
@@ -159,18 +162,23 @@ struct DeployView: View {
             Form {
                 Section {
                     LabeledContent(model.entry.displayName, value: size(model.entry.totalBytes))
-                    if let repo = model.entry.repository() {
+                    Picker("Download source", selection: $provider) {
+                        ForEach(DownloadProvider.allCases, id: \.self) { option in
+                            Text(verbatim: option.rawValue).tag(option)
+                        }
+                    }
+                    if let repo = model.entry.repository(provider: provider) {
                         Link(destination: repo.page) {
                             Label("Model card and license", systemImage: "arrow.up.right.square")
                         }
                     }
                     Toggle("Allow cellular data", isOn: $cellular)
                 } footer: {
-                    Text("Downloads from Hugging Face. Keep the app open. You can pause and resume. Each file is checked with SHA-256 before use.")
+                    Text("Keep the app open. You can pause and resume from either source. Each file is checked with SHA-256 before use.")
                 }
                 Button {
                     confirmDownload = false
-                    model.download(cellular: cellular)
+                    model.download(cellular: cellular, provider: provider)
                 } label: {
                     Text("Download").frame(maxWidth: .infinity).font(.headline)
                 }
@@ -246,7 +254,11 @@ struct DeployView: View {
                 let bytes = transferred
                 ProgressView(value: Double(bytes), total: Double(model.entry.totalBytes)).tint(.white)
                 HStack {
-                    Text("\(size(bytes)) of \(size(model.entry.totalBytes))").monospacedDigit()
+                    if bytes < model.entry.totalBytes && size(bytes) == size(model.entry.totalBytes) {
+                        Text("\(size(model.entry.totalBytes - bytes)) remaining").monospacedDigit()
+                    } else {
+                        Text("\(size(bytes)) of \(size(model.entry.totalBytes))").monospacedDigit()
+                    }
                     Spacer()
                     if model.downloading {
                         Button("Pause") { model.pauseDownload() }.tint(.white).buttonStyle(.bordered)
@@ -388,10 +400,13 @@ struct DeployView: View {
     @ViewBuilder private var status: some View {
         if let progress = model.progress {
             Panel("Status", note: phaseNote(progress.phase)) {
+                if let source = model.downloadProvider {
+                    LabeledContent("Download source", value: source.rawValue).font(.subheadline)
+                }
                 Text(progress.path).font(.footnote)
                 if let fraction = progress.fraction {
                     ProgressView(value: fraction)
-                    Text(fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+                    Text(fraction, format: .percent.precision(.fractionLength(0)).rounded(rule: .down)).monospacedDigit()
                 } else {
                     ProgressView()
                 }

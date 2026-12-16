@@ -39,7 +39,7 @@ xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID"
 ## 下载和使用模型
 
 1. 在「部署」选择对话、语音、转写或分类。首次对话推荐 Qwen3 0.6B，约 1.52 GB。分类推荐 d3-lite，约 1.73 GB。[完整清单及上游许可](README.md#pick-a-model)列出了九个选项。
-2. 点「下载模型」，查看模型说明和许可协议，再确认下载。默认关闭蜂窝数据。请保持 App 在前台。暂停或重启后可继续下载，服务器不支持续传时会重新下载当前文件。
+2. 点「下载模型」，默认从 **ModelScope（魔搭）** 下载。可在「下载源」中切换到 Hugging Face，App 会记住你的选择。查看模型说明和许可协议后确认下载。默认关闭蜂窝数据。请保持 App 在前台。暂停或重启后可继续下载，服务器不支持续传时会重新下载当前文件。
 3. App 逐个检查文件大小和 SHA-256，全部通过后再安装到 Documents/Models。下载校验不通过时会清理暂存文件。也可以展开「其他导入方式」，选择本地文件夹或使用可信的局域网地址。文件名、目录层级和摘要必须匹配清单。断点续传适用于内置下载源。
 4. 对话模型安装后点「开始对话」。切换已打开的模型会在确认后清空当前对话。分类支持自定义 2 至 8 个标签，每行一个。部署页可删除未完成的下载或已安装的本地模型。
 
@@ -47,8 +47,8 @@ xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID"
 
 ## 开发与隐私
 
-内置下载源为 Hugging Face 的固定版本。下载时托管服务和 CDN 会收到文件请求。推理在本机完成。App 文档目录内的模型、录音和导出文件可通过文件共享访问。提交问题时请移除设备标识、签名信息、私人输入和录音。
+ModelScope 和 Hugging Face 分别固定仓库版本，共用同一份文件大小和 SHA-256 校验清单。网络不稳定时可暂停，切换下载源后继续。App 只使用选定的下载源，不自动切换。下载时托管服务和 CDN 会收到文件请求。推理在本机完成。App 文档目录内的模型、录音和导出文件可通过文件共享访问。提交问题时请移除设备标识、签名信息、私人输入和录音。
 
-模型清单和摘要位于 [OnlineCatalog.swift](app/ApxelKit/Sources/ApxelKit/OnlineCatalog.swift) 和 [ModelManifest.swift](app/ApxelKit/Sources/ApxelKit/ModelManifest.swift)。新架构还需要引擎支持。运行 `swift test --package-path app/ApxelKit` 执行离线测试。加上环境变量 `APXEL_LIVE_DOWNLOAD=1` 可额外验证约 11 MB 的真实网络续传。欢迎提交可复现的案例、测试和改动。
+模型清单和摘要位于 [OnlineCatalog.swift](app/ApxelKit/Sources/ApxelKit/OnlineCatalog.swift) 和 [ModelManifest.swift](app/ApxelKit/Sources/ApxelKit/ModelManifest.swift)。新架构还需要引擎支持。运行 `swift test --package-path app/ApxelKit` 执行离线测试。加上环境变量 `APXEL_LIVE_DOWNLOAD=1` 可额外验证约 11 MB 的真实网络续传及跨源续传。欢迎提交可复现的案例、测试和改动。
 
 Apache-2.0 适用于本项目源码。仓库不含模型权重，使用或分发模型时请查阅各自的上游许可。

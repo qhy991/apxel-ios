@@ -10,11 +10,53 @@ struct CatalogTests {
             #expect(Set(entry.files.map(\.path)).count == entry.files.count)
             for file in entry.files {
                 let repo = try #require(entry.repository(for: file.role))
-                #expect(repo.revision.count == 40)
-                #expect(repo.url(for: file).absoluteString == "https://huggingface.co/\(repo.name)/resolve/\(repo.revision)/\(file.path)")
+                let backup = try #require(entry.repository(for: file.role, provider: .huggingFace))
+                #expect(repo.provider == .modelScope)
+                #expect(repo.name == backup.name && repo.revision != backup.revision)
+                for source in [repo, backup] {
+                    #expect(source.revision.count == 40 && source.revision.allSatisfy(\.isHexDigit))
+                    let base = source.provider == .modelScope ? "https://modelscope.cn/models" : "https://huggingface.co"
+                    #expect(source.page.absoluteString == "\(base)/\(source.name)")
+                    #expect(source.url(for: file).absoluteString == "\(base)/\(source.name)/resolve/\(source.revision)/\(file.path)")
+                }
                 #expect(file.bytes > 0 && file.sha256.count == 64 && file.sha256.allSatisfy(\.isHexDigit))
             }
         }
+    }
+
+    @Test func acceptsOnlyMatchingByteRanges() throws {
+        let url = try #require(ModelManifest.qwen3_06B.repository()?.page)
+        func offset(_ status: Int, _ range: String?) throws -> Int64 {
+            let headers = range.map { ["Content-Range": $0] }
+            let response = try #require(HTTPURLResponse(url: url, statusCode: status,
+                                                       httpVersion: nil, headerFields: headers))
+            return try HostedDownload.writeOffset(for: response, requested: 12, expected: 32)
+        }
+        #expect(try offset(200, nil) == 0)
+        for status in [200, 206] {
+            #expect(try offset(status, "bytes 12-31/32") == 12)
+            #expect(throws: URLError.self) { try offset(status, "bytes 11-31/32") }
+            #expect(throws: URLError.self) { try offset(status, "bytes 12-30/32") }
+        }
+        #expect(throws: URLError.self) { try offset(206, nil) }
+        #expect(throws: ImportError.httpStatus(403)) { try offset(403, nil) }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["APXEL_LIVE_DOWNLOAD"] == "1"))
+    func liveSwitchProvider() async throws {
+        let store = ModelStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        let model = ModelManifest.qwen3_06B
+        let file = try #require(model.files.first { $0.path == "config.json" })
+        let entry = ModelEntry(id: model.id, displayName: "fixture", purpose: .chat, files: [file])
+        let url = try #require(entry.repository(provider: .huggingFace)?.url(for: file))
+        let (data, _) = try await URLSession.shared.data(from: url)
+        #expect(Int64(data.count) == file.bytes)
+        try FileManager.default.createDirectory(at: store.staging(entry), withIntermediateDirectories: true)
+        try data.prefix(123).write(to: store.stagedURL(entry, file))
+        let outcome = try await Deployment.importModel(entry, from: .hosted(cellular: false), store: store) { _ in }
+        #expect(outcome.state.isPlaced)
+        #expect(try Data(contentsOf: store.fileURL(entry, file)) == data)
     }
 
     @Test func classificationInput() throws {

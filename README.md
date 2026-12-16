@@ -40,7 +40,7 @@ Use scripts/build.sh ios after edits. It rebuilds the bridge, links the app, cop
 
 ## Pick a model
 
-Open **Deploy**, choose a task and select a model. Tap **Download model**, review the linked model card and terms, and confirm. Cellular downloads are off by default. Keep the app in the foreground. Pause saves the partial file, and Resume requests the missing bytes even after restarting the app. If the server ignores Range, that file starts over. A failed digest discards the staged set. You can remove a partial download or delete an installed model in Deploy.
+Open **Deploy**, choose a task and select a model. Tap **Download model**. The default source is **ModelScope**. You can select **Hugging Face** under **Download source**. The app remembers your choice. Review the linked model card and terms, then confirm. Cellular downloads are off by default. Keep the app in the foreground. Pause saves the partial file, and Resume requests the missing bytes even after restarting the app. If the server ignores Range, that file starts over. A failed digest discards the staged set. You can remove a partial download or delete an installed model in Deploy.
 
 | Task | Model and upstream terms | Download |
 | --- | --- | ---: |
@@ -58,7 +58,7 @@ Sizes are rounded decimal file totals. Allow additional storage during replaceme
 
 ## Downloads and privacy
 
-Weights are fetched from pinned Hugging Face revisions on request. The host and its CDN receive the download request. Apxel checks size and SHA-256 for each file before installing the verified folder under Documents/Models. Other import options support Files, folders and a custom HTTP(S) base URL. Use HTTPS or a trusted local network. Preserve relative paths, including the speech_tokenizer subfolder for TTS. Custom sources must match the catalog exactly. Pause and resume apply to the built-in catalog.
+Each provider has its own pinned revisions. Both providers use the same file sizes and SHA-256 digests, so you can pause, switch sources and resume. The app contacts the selected source without automatic failover. The host and its CDN receive the download request. Apxel checks size and SHA-256 for each file before installing the verified folder under Documents/Models. Other import options support Files, folders and a custom HTTP(S) base URL. Use HTTPS or a trusted local network. Preserve relative paths, including the speech_tokenizer subfolder for TTS. Custom sources must match the catalog exactly. Pause and resume apply to the built-in catalog.
 
 Models, recordings and exported files can be accessed through the app’s Documents folder. Keep private data out of issue reports. Review the terms of each model before use or redistribution. The Apache license covers the app source. This repository ships no weights.
 
@@ -67,7 +67,7 @@ Models, recordings and exported files can be accessed through the app’s Docume
 - [ModelManifest.swift](app/ApxelKit/Sources/ApxelKit/ModelManifest.swift) and [OnlineCatalog.swift](app/ApxelKit/Sources/ApxelKit/OnlineCatalog.swift) define supported files, pinned revisions and digests. A new architecture also needs engine support.
 - [ModelStore.swift](app/ApxelKit/Sources/ApxelKit/ModelStore.swift) handles verification and placement. [HostedDownload.swift](app/ApxelKit/Sources/ApxelKit/HostedDownload.swift) streams downloads to disk.
 - [apxrun.h](engine/apxrun/include/apxrun.h) defines the C boundary. Keep Metal work on the engine thread.
-- Run the offline suite with `swift test --package-path app/ApxelKit`. Run `APXEL_LIVE_DOWNLOAD=1 swift test --package-path app/ApxelKit --filter livePauseAndResume` to test real CDN resume with the Qwen tokenizer, about 11 MB.
+- Run the offline suite with `swift test --package-path app/ApxelKit`. Run `APXEL_LIVE_DOWNLOAD=1 swift test --package-path app/ApxelKit --filter CatalogTests` to test ModelScope resume and switching from Hugging Face with Qwen files (about 11 MB).
 - For a signed device with Qwen3 installed, launch with `--model qwen3-0.6b --tab Chat --smoke-chat` for a short fixed prompt. A launch with `--model qwen3-0.6b --download` starts that catalog download with cellular disabled.
 
 Contributions are welcome. Include a reproducible case, the model ID, the OS and hardware family and relevant test results. Remove personal identifiers, prompts, recordings and signing data.
