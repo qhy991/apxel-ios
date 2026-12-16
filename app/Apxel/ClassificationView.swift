@@ -1,6 +1,5 @@
 import ApxelKit
 import SwiftUI
-import os
 
 struct ClassificationView: View {
     let model: ApxelModel
@@ -54,6 +53,7 @@ struct ClassificationView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() }.disabled(running) }
             .interactiveDismissDisabled(running)
+            .reuseWhileVisible(model.engine)
         }
     }
 
@@ -61,11 +61,6 @@ struct ClassificationView: View {
         guard !running else { return }
         problem = nil
         scores = []
-        let free = os_proc_available_memory()
-        if free > 0, free < model.entry.totalBytes + (512 << 20) {
-            problem = word("Insufficient memory. Close other models or try d3-lite.")
-            return
-        }
         running = true
         defer { running = false }
         do {

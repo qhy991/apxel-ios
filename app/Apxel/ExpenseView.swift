@@ -57,6 +57,7 @@ struct ExpenseCard: View {
                     Text("Auto expenses · Reports").font(.headline).foregroundStyle(.primary)
                     if tracker.error { Text("Couldn’t update ledger").foregroundStyle(.orange) }
                     else if !tracker.enabled { Text("Paused") }
+                    else if tracker.access == .notDetermined { Text("Set up automatic expenses") }
                     else if !tracker.readable { Text("Photos access needed") }
                     else if tracker.access == .limited { Text("Limited Photos access") }
                     else if tracker.busy { Text("Checking new screenshots…") }
@@ -74,7 +75,7 @@ struct ExpenseCard: View {
                 }
                 Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
             }
-            .padding(14).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+            .padding(14).contentShape(Rectangle()).multilineTextAlignment(.leading)
         }.buttonStyle(.plain)
     }
 }
@@ -94,6 +95,16 @@ struct ExpenseView: View {
         let report = ExpenseReport(book: tracker.book, date: reports.month)
         NavigationStack {
             VStack(spacing: 0) {
+                if tracker.enabled && tracker.access == .notDetermined && page != 2 {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Save a payment screenshot after you pay. Apxel checks new screenshots on this iPhone.")
+                            .font(.subheadline)
+                        enablePhotos
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16).background(Color.apxel.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+                }
                 Picker("Expense view", selection: $page) {
                     Text("Report").tag(0)
                     Text("Transactions").tag(1)
@@ -133,7 +144,7 @@ struct ExpenseView: View {
             .sheet(item: $editing) { entry in ExpenseEditor(tracker: tracker, entry: entry) }
             .onChange(of: reports.opened) { page = 0; filter = nil }
             .onChange(of: reports.month) { filter = nil }
-            .task { await reports.sync(ask: true) }
+            .task { await reports.sync(ask: tracker.book.entries.contains { !$0.pending }) }
         }
     }
 
@@ -150,6 +161,11 @@ struct ExpenseView: View {
                 rows(posted)
             }
         }
+    }
+
+    private var enablePhotos: some View {
+        Button("Enable screenshot tracking") { Task { await tracker.refresh(ask: true) } }
+            .buttonStyle(.borderedProminent).disabled(tracker.busy)
     }
 
     private var settings: some View {
@@ -172,7 +188,9 @@ struct ExpenseView: View {
             Section {
                 Toggle("Auto expenses", isOn: Binding(get: { tracker.enabled }, set: tracker.setEnabled))
                     .disabled(tracker.busy)
-                if tracker.enabled && tracker.access != .authorized {
+                if tracker.enabled && tracker.access == .notDetermined {
+                    enablePhotos
+                } else if tracker.enabled && tracker.access != .authorized {
                     Button("Allow full Photos access in Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }

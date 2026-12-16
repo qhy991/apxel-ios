@@ -12,9 +12,8 @@ use std::io::Write;
 use std::os::raw::c_int;
 use std::time::Instant;
 
-use apxinf_core::Device;
+use crate::auxiliary::Auxiliary;
 use apxinf_model::decision::{DecisionInput, DecisionSchema};
-use apxinf_model::{AutoModel, LoadOptions};
 use apxinf_tokenizer::Tokenizer;
 use serde_json::Value;
 
@@ -64,8 +63,8 @@ fn run_scored(
     out.flush().map_err(|e| e.to_string())?;
 
     let started = Instant::now();
-    let mut model = AutoModel::load_model(Device::Metal(0), model_path, &LoadOptions::default())
-        .map_err(|e| e.to_string())?;
+    let mut loaded = Auxiliary::load(model_path)?;
+    let model = &mut loaded.model;
     writeln!(out, "load           {:.3} s, resident {:.2} GiB{}", started.elapsed().as_secs_f64(), resident(), headroom())
         .map_err(|e| e.to_string())?;
 
@@ -93,10 +92,15 @@ fn run_scored(
             .get("question")
             .ok_or_else(|| invalid("a d3 request needs a `question`; a Clef request needs `questions`"))?;
         let codes = model.decision_code_names().map_err(|e| e.to_string())?.to_vec();
-        let tokenizer = Tokenizer::from_file(std::path::Path::new(model_path).join("tokenizer.json"))
-            .map_err(|e| e.to_string())?;
+        let tokenizer = match &loaded.tokenizer {
+            Some(tokenizer) => tokenizer,
+            None => loaded.tokenizer.insert(
+                Tokenizer::from_file(std::path::Path::new(model_path).join("tokenizer.json"))
+                    .map_err(|e| e.to_string())?,
+            ),
+        };
         let state = request.get("state").unwrap_or(&Value::Null);
-        let prompt = d3_prompt(&tokenizer, state, question, &codes)?;
+        let prompt = d3_prompt(tokenizer, state, question, &codes)?;
         let ids = tokenizer.encode(&prompt).map_err(|e| e.to_string())?;
         let count = candidate_count(question)?;
         let output = model
@@ -125,6 +129,7 @@ fn run_scored(
         headroom()
     )
     .map_err(|e| e.to_string())?;
+    loaded.recycle();
     Ok(())
 }
 

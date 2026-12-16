@@ -6,10 +6,6 @@ import UIKit
 /// text by the placed transcription model, in the language it is asked in or the
 /// one the model hears.
 ///
-/// Nothing on this page opens a model. The engine reads the placed folder for
-/// each run, which is why a second run follows the first without a reload, and
-/// why this page works while the chat model is open on another tab.
-///
 /// The page is built only when a transcription model is placed, so its model is
 /// always there; a launch that names no transcription model shows no Transcribe
 /// tab.
@@ -49,6 +45,7 @@ struct TranscribeView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .task { readFiles() }
+        .reuseWhileVisible(model.engine)
         .onDisappear { recorder.cancel() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             recorder.cancel()

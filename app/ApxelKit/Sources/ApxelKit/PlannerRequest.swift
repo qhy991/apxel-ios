@@ -29,18 +29,18 @@ public enum PlannerRequest: Sendable {
     private var functions: [(String, String)] {
         switch self {
         case .schedule:
-            [("agenda", "查看已有日程或会议列表，不查空闲。"),
-             ("free", "查询空闲时间或是否有空，不安排任务。"),
-             ("prep", "为会议预留准备时间。"),
-             ("block", "寻找空闲时段做一件指定的事。"),
-             ("event", "创建日程或安排具体时间的活动。"),
-             ("remind", "为用户创建提醒事项。"),
+            [("agenda", "列出已有的日程或会议。"),
+             ("free", "只查询何时有空、是否忙。没有具体任务时使用。"),
+             ("prep", "安排会前准备时间，包括给多场会议分别预留准备时间。"),
+             ("block", "为某个具体任务找空档或抽时间。没有指定几点开始。"),
+             ("event", "在指定的几点几分安排日程，例如下午两点开会、晚上六点聚餐。"),
+             ("remind", "创建提醒。例如叫我买牛奶、提醒我看书、别忘了办事。"),
              ("mail", "撰写邮件草稿。"),
              ("chat", "一般聊天、解释、翻译、否定执行以及其他无需调用业务工具的请求。")]
         case .expense:
-            [("total", "查消费总额。"), ("analysis", "分析账单和消费变化。"),
-             ("merchants", "按商户排名。"), ("weekdays", "比较工作日与周末。"),
-             ("recurring", "查固定扣款、订阅及自动续费。"), ("unusual", "查异常或大额支出。")]
+            [("total", "查询总金额，包括某商家或某类消费花了多少钱。"), ("analysis", "分析账单和消费变化。"),
+             ("merchants", "比较不同商家消费，找出花钱最多的店或按商户排名。"), ("weekdays", "比较工作日与周末。"),
+             ("recurring", "查询或整理订阅费用、固定扣款、自动续费。"), ("unusual", "查异常或大额支出。")]
         case .booking:
             [("early", "选择最早的可用时段，默认选项。"), ("late", "选择最晚的可用时段。"),
              ("list", "用户希望自己选择时段。")]
@@ -51,10 +51,23 @@ public enum PlannerRequest: Sendable {
         ["event", "remind", "block"].contains(function)
     }
 
+    // Each tool list is independent of input. Cache only the definitions,
+    // never the user request or selected calendar slots.
+    private static let scheduleSchema = Result { try PlannerRequest.schedule("").encodedTools() }
+    private static let expenseSchema = Result { try PlannerRequest.expense("").encodedTools() }
+
     func schema() throws -> String {
+        switch self {
+        case .schedule: try Self.scheduleSchema.get()
+        case .expense: try Self.expenseSchema.get()
+        case .booking: try encodedTools()
+        }
+    }
+
+    private func encodedTools() throws -> String {
         let tools: [[String: Any]] = functions.map { name, description in
             let properties = needsTitle(name)
-                ? ["title": ["type": "string", "description": "从用户请求中逐字复制的任务标题，不要改写。"]] : [:]
+                ? ["title": ["type": "string", "description": "只复制原文中连续的任务名，去掉时间和命令词。"]] : [:]
             let parameters: [String: Any] = ["type": "object", "properties": properties, "required": Array(properties.keys)]
             let function: [String: Any] = ["name": name, "description": description, "parameters": parameters]
             return ["type": "function", "function": function]

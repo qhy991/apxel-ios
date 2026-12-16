@@ -149,84 +149,121 @@ struct AssistantView: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(Date.now.formatted(.dateTime.month().day().weekday(.wide)))
-                    .foregroundStyle(Color.apxel).font(.subheadline.weight(.semibold))
-                Text("How can I help?").font(.system(.largeTitle, design: .rounded, weight: .bold))
-            }.padding(.top, 4)
+            Text("How can I help?")
+                .font(.system(.title, design: .rounded, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
-                shortcut("Today’s agenda", "See my events for today", "calendar", .apxel) {
-                    send(word("Show my agenda today"))
-                }
-                Divider().padding(.leading, 73)
-                shortcut("Find free time", "One hour tomorrow afternoon", "clock", .teal) {
-                    send(word("Find an hour of free time tomorrow afternoon"))
-                }
-                Divider().padding(.leading, 73)
-                shortcut("Meeting prep", "Check the 30 minutes before each event tomorrow", "clock.badge.checkmark", .indigo) {
-                    send(word("Reserve 30 minutes before each meeting tomorrow for prep"))
-                }
-            }.background(Color(uiColor: .secondarySystemGroupedBackground),
-                         in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            HStack(alignment: .top, spacing: 10) {
+                Button { send(word("Show my agenda today")) } label: {
+                    HStack(spacing: 14) {
+                        VStack(spacing: 0) {
+                            Text(Date.now, format: .dateTime.month(.abbreviated)).font(.caption.bold())
+                            Text(Calendar.current.component(.day, from: Date()), format: .number).font(.system(.title2, design: .rounded, weight: .bold))
+                        }
+                        .foregroundStyle(Color(red: 0.31, green: 0.19, blue: 0.78)).padding(6)
+                        .frame(minWidth: 54, minHeight: 56).background(.white, in: RoundedRectangle(cornerRadius: 15))
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Today’s agenda").font(.title3.bold())
+                            Text(Date.now, format: .dateTime.weekday(.wide))
+                                .font(.subheadline).foregroundStyle(.white.opacity(0.88))
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.up.right").font(.body.bold())
+                            .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
+                    }
+                    .foregroundStyle(.white).padding(16)
+                    .background {
+                        LinearGradient(colors: [Color(red: 0.27, green: 0.15, blue: 0.74),
+                                                Color(red: 0.43, green: 0.32, blue: 0.89)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .overlay(alignment: .trailing) {
+                                ZStack {
+                                    ForEach(0..<3) { i in
+                                        let size = 100 + CGFloat(i * 48)
+                                        Circle().stroke(.white.opacity(0.12), lineWidth: 1.5)
+                                            .frame(width: size, height: size)
+                                    }
+                                }.frame(width: 36, height: 36).padding(.trailing, 16)
+                            }.clipped()
+                    }
+                }.buttonStyle(.plain)
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+                layout {
+                    shortcut("Find free time", "One hour tomorrow afternoon", "clock") {
+                        send(word("Find an hour of free time tomorrow afternoon"))
+                    }
+                    Divider().padding(typeSize.isAccessibilitySize ? .horizontal : .vertical, 12)
+                    shortcut("Meeting prep", "30 min before each meeting tomorrow", "checklist") {
+                        send(word("Reserve 30 minutes before each meeting tomorrow for prep"))
+                    }
+                }.fixedSize(horizontal: false, vertical: true)
+            }
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+
+            let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+            actions {
                 tile("Event", "calendar.badge.plus", .apxel) { prepare(.event) }
-                tile("Reminder", "checklist", .orange) { prepare(.reminder) }
+                tile("Reminder", "bell.badge", .orange) { prepare(.reminder) }
                 tile("Email", "envelope", .blue) { send(word("Email")) }
             }
-            InboxCard(store: inbox) { send(word("163 Inbox")) }
-            ExpenseCard()
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach([word("Analyze my spending this month"), word("How much did I spend on coffee this month?"),
-                             word("List possible recurring charges"), word("Where did I spend the most over the last three months?"),
-                             word("Compare weekend and weekday spending"), word("Show unusual expenses")], id: \.self) { question in
-                        Button(question) { send(question, useAgent: agentEnabled) }
-                            .font(.footnote.weight(.medium)).buttonStyle(.bordered).buttonBorderShape(.capsule)
-                    }
-                }
-            }.padding(.top, -6)
+            VStack(spacing: 0) {
+                InboxCard(store: inbox) { send(word("163 Inbox")) }
+                Divider().padding(.leading, 70)
+                ExpenseCard()
+            }
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
             VStack(alignment: .leading, spacing: 8) {
-                Text("Try asking").foregroundStyle(.secondary).font(.subheadline.weight(.medium))
-                Button {
-                    input = word("Schedule a project review tomorrow at 3pm for 30 minutes")
-                    typing = true
-                } label: {
+                Text("Try asking").foregroundStyle(.secondary).font(.subheadline.weight(.semibold))
+                ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
-                        Text("Schedule a project review tomorrow at 3pm for 30 minutes").multilineTextAlignment(.leading)
-                        Spacer()
-                        Image(systemName: "arrow.up.left")
-                    }.font(.subheadline).padding(14)
-                        .background(Color.apxel.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                        ForEach([word("Analyze my spending this month"), word("How much did I spend on coffee this month?"),
+                                 word("List possible recurring charges"), word("Where did I spend the most over the last three months?"),
+                                 word("Compare weekend and weekday spending"), word("Show unusual expenses")], id: \.self) { question in
+                            suggestion(question, icon: "sparkles") { send(question, useAgent: agentEnabled) }
+                        }
+                        let example = word("Schedule a project review tomorrow at 3pm for 30 minutes")
+                        suggestion(example, icon: "arrow.up.left") {
+                            input = example
+                            keyboardMode = true
+                            typing = true
+                        }
+                    }
                 }
             }
         }.disabled(busy)
     }
 
-    private func shortcut(_ title: LocalizedStringKey, _ subtitle: LocalizedStringKey, _ icon: String,
-                          _ color: Color, action: @escaping () -> Void) -> some View {
+    private func suggestion(_ text: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: icon).font(.title2).foregroundStyle(color)
-                    .frame(width: 44, height: 44).background(color.opacity(0.11), in: Circle())
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline).foregroundStyle(.primary)
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
-                }.multilineTextAlignment(.leading)
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary).font(.footnote.bold())
-            }.padding(16).contentShape(Rectangle())
+            Label(text, systemImage: icon)
+                .font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 44)
+                .background(Color.apxel.opacity(0.08), in: Capsule())
+        }
+    }
+
+    private func shortcut(_ title: LocalizedStringKey, _ subtitle: LocalizedStringKey, _ icon: String,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                Label(title, systemImage: icon).font(.subheadline.bold()).foregroundStyle(Color.apxel)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 13).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
     private func tile(_ title: LocalizedStringKey, _ icon: String, _ color: Color,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 10) {
+            VStack(spacing: 7) {
                 Image(systemName: icon).font(.title2).foregroundStyle(color)
                 Text(title).font(.subheadline.weight(.medium)).minimumScaleFactor(0.8)
-            }.frame(maxWidth: .infinity).padding(.vertical, 18)
+            }.frame(maxWidth: .infinity).padding(.vertical, 13)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
         }.buttonStyle(.plain)
     }
@@ -426,7 +463,8 @@ struct AssistantView: View {
                 keyboardBar
             }
         }.padding(.horizontal, 16).padding(.vertical, 10)
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(.regularMaterial)
+            .overlay(alignment: .top) { Divider().opacity(0.5) }
     }
 
     private var keyboardBar: some View {

@@ -76,7 +76,7 @@ private final class OmniStream: @unchecked Sendable {
         let now = ProcessInfo.processInfo.systemUptime
         if first == nil { first = now - start }
         count += 1
-        bytes.append(Data(bytes: piece, count: n))
+        bytes.append(UnsafeRawPointer(piece).assumingMemoryBound(to: UInt8.self), count: n)
         if now - previous >= 0.05, let text = String(data: bytes, encoding: .utf8) {
             publish(text)
             previous = now
@@ -98,6 +98,11 @@ actor OmniMedia {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
         else { throw CocoaError(.fileReadCorruptFile) }
+        return try Self.pixels(thumb, side: side)
+    }
+
+    nonisolated static func pixels(_ thumb: CGImage, side: Int = 384) throws -> Data {
+        precondition(side == 192 || side == 256 || side == 384)
         var pixels = Data(count: side * side * 4)
         try pixels.withUnsafeMutableBytes { bytes in
             guard let canvas = CGContext(data: bytes.baseAddress, width: side, height: side,
@@ -122,16 +127,7 @@ actor OmniMedia {
         guard audio.length > 0, Double(audio.length) / audio.processingFormat.sampleRate <= 30.05 else {
             throw EngineError.refused(word("Choose an audio clip up to 30 seconds long."))
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try AudioResample.toMono16k(source: file, destination: url)
-        let mono = try AVAudioFile(forReading: url)
-        guard mono.length > 0, mono.length <= 480800,
-              let buffer = AVAudioPCMBuffer(pcmFormat: mono.processingFormat, frameCapacity: AVAudioFrameCount(mono.length))
-        else { throw CocoaError(.fileReadCorruptFile) }
-        try mono.read(into: buffer)
-        guard let channel = buffer.floatChannelData else { throw CocoaError(.fileReadCorruptFile) }
-        return Data(bytes: channel[0], count: Int(buffer.frameLength) * MemoryLayout<Float>.size)
+        return try AudioResample.monoSamples(audio, limit: 480_800)
     }
 }
 

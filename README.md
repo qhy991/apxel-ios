@@ -2,13 +2,13 @@
   <img src="app/Assets.xcassets/ApxelMark.imageset/Apxel.png" width="108" alt="Apxel">
 </p>
 <h1 align="center">Apxel</h1>
-<p align="center"><strong>Ask your iPhone about a photo and a recording in the same question.</strong></p>
+<p align="center"><strong>Plan your day, draft mail and track expenses with models running on your iPhone.</strong></p>
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/install-iphone.md">Install on iPhone</a> · <a href="#pick-a-model">11 models</a> · <a href="LICENSE">Apache-2.0</a></p>
 
 Apxel is an iPhone personal assistant built on **[ApxInf](https://github.com/infinigence/ApxInf)**. The iOS build uses [ApxInf Metal](https://github.com/qhy991/apxinf-metal) for on-device inference. It includes the causal depthwise convolution and half-split RoPE shaders shared with **[MetalInfer](https://github.com/qhy991/metalinfer)**. No separate MetalInfer checkout is needed.
 
 <p align="center">
-  <img src="docs/catalog-en.png" width="238" alt="Apxel · LFM3-Omni-2B">
+  <img src="docs/assistant-en.png" width="238" alt="Apxel · Assistant">
   &nbsp;&nbsp;
   <img src="docs/omni-en.png" width="238" alt="Apxel · Omni">
   &nbsp;&nbsp;
@@ -17,13 +17,15 @@ Apxel is an iPhone personal assistant built on **[ApxInf](https://github.com/inf
 
 Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once and use it offline. Alongside multimodal questions, you can chat, synthesize speech, transcribe recordings and classify text. The screenshots above show the simulator UI.
 
+[Model selection, streaming and inference measurements (Chinese)](docs/inference.zh-CN.md)
+
 ## Choose an assistant model
 
 Install [BotPsy-0.8B](https://huggingface.co/qvac/BotPsy-0.8B) under **Deploy → Chat**. Tap the model name above the Assistant input to choose a planner independently of Chat. Automatic mode prefers an installed BotPsy. Under low power or serious thermal pressure it uses an installed Qwen3 0.6B or falls back to Quick mode.
 
 The local ApxInf extension loads the text network from the original Qwen3.5 checkpoint and quantizes linear weights to four bits at load time. The combined text limit is 8,192 tokens. The assistant uses the native tool template with a 512-token planning limit and validates one proposed call. Review events, reminders and outgoing mail before confirming.
 
-Vision reads payment screenshots first. When Omni is installed and power and temperature allow, the foreground app can check an uncertain amount using a crop of the payment area. An Omni answer alone cannot add an expense. Refunds, failed payments and ambiguous amounts stay out of automatic totals.
+In **Auto expenses · Reports**, tap **Enable screenshot tracking** once and grant Photos access. Vision reads payment screenshots first. When Omni is installed and power and temperature allow, the foreground app can check an uncertain amount using a crop of the payment area. An Omni answer alone cannot add an expense. Refunds, failed payments and ambiguous amounts stay out of automatic totals.
 
 ## Hold to talk
 

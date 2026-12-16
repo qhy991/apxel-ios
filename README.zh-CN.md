@@ -2,13 +2,13 @@
   <img src="app/Assets.xcassets/ApxelMark.imageset/Apxel.png" width="108" alt="Apxel">
 </p>
 <h1 align="center">Apxel</h1>
-<p align="center"><strong>在 iPhone 上，把照片、录音和问题一起交给本地模型。</strong></p>
+<p align="center"><strong>用 iPhone 上的本地模型安排日程、起草邮件、记录支出。</strong></p>
 <p align="center"><a href="README.md">English</a> · <a href="docs/install-iphone.zh-CN.md">在自己的 iPhone 上安装</a> · <a href="#模型清单">11 个模型</a> · <a href="LICENSE">Apache-2.0</a></p>
 
 Apxel 是一款基于 **[ApxInf](https://github.com/infinigence/ApxInf)** 构建的 iPhone 个人助手。iOS 版使用 [ApxInf Metal](https://github.com/qhy991/apxinf-metal) 在设备上运行模型。引擎已集成与 **[MetalInfer](https://github.com/qhy991/metalinfer)** 共用的因果深度卷积和半维配对 RoPE 着色器，构建时无需单独下载 MetalInfer。
 
 <p align="center">
-  <img src="docs/catalog-zh-Hans.png" width="238" alt="Apxel · LFM3-Omni-2B">
+  <img src="docs/assistant-zh-Hans.png" width="238" alt="Apxel · 助手">
   &nbsp;&nbsp;
   <img src="docs/omni-zh-Hans.png" width="238" alt="Apxel · Omni">
   &nbsp;&nbsp;
@@ -16,6 +16,8 @@ Apxel 是一款基于 **[ApxInf](https://github.com/infinigence/ApxInf)** 构建
 </p>
 
 Apxel 是一款用 SwiftUI 开发的本地推理应用，支持 iOS 17.4 及以上版本。按需下载模型后，可以离线进行多模态问答、对话、语音合成、转写和文本分类。上图来自模拟器。
+
+[查看模型选择、长回复、转写和分类实测](docs/inference.zh-CN.md)
 
 ## 选择助手模型
 
@@ -39,7 +41,7 @@ BotPsy 通过 ApxInf 本地扩展运行 Qwen3.5 文本网络。下载的是原�
 
 ## 用助手查账
 
-允许访问照片后，助手会在应用回到前台或 iOS 允许后台刷新时，在本机识别新保存的付款截图。月报展示已入账的人民币支出、每日趋势和分类变化，待确认的记录不计入统计。允许通知后，每月 1 日当地时间 9 点收到提醒，点开即可查看上月报告。
+首次在「自动记账 · 月报」点「启用截图记账」并允许访问照片后，助手会在应用回到前台或 iOS 允许后台刷新时，在本机识别新保存的付款截图。月报展示已入账的人民币支出、每日趋势和分类变化，待确认的记录不计入统计。允许通知后，每月 1 日当地时间 9 点收到提醒，点开即可查看上月报告。
 
 试着问「我这个月喝咖啡花了多少钱？」「过去三个月在哪家店花得最多？」或「列出可能的自动续费」。Agent 模式由端侧模型选择只读工具，账本按分计算。咖啡按商户名匹配，可能包含同一商户出售的食品。异常大额和疑似周期扣款仅供核对，无法确认是否开通了订阅。
 

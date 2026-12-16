@@ -1,5 +1,7 @@
 import ApxelKit
 import Foundation
+import SwiftUI
+import os
 
 #if APXEL_ENGINE
 /// The bridge asks its caller for this process's footprint while it runs, so
@@ -63,12 +65,66 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
     func onModelThread(_ weights: URL, prefetch: Bool = true, _ body: @escaping @Sendable () -> Void) {
         onEngineThread { [self] in
             let switching = activeWeights != weights
-            if switching && activeWeights != nil { apx_trim_model_cache() }
+            if switching && activeWeights != nil {
+                expiry?.cancel()
+                expiry = nil
+                apx_trim_model_cache()
+            }
             activeWeights = weights
             let reader = switching && prefetch && !CommandLine.arguments.contains("--no-read-ahead")
                 ? WeightReadAhead.start(weights) : nil
             defer { reader?.cancel() }
             body()
+        }
+    }
+
+    // Only interactive transcription and classification views opt in. The
+    // engine thread owns the cached object and all eviction operations.
+    private var expiryID = 0
+    private var reusable = false
+    private var expiry: Task<Void, Never>?
+
+    func allowReuse(_ enabled: Bool) {
+        locked { reusable = enabled }
+        if !enabled, queue.sync(execute: { thread != nil }) {
+            onEngineThread { [self] in discardAuxiliary() }
+        }
+    }
+
+    private func discardAuxiliary() {
+        guard expiry != nil else { return }
+        expiry?.cancel()
+        expiry = nil
+        apx_trim_model_cache()
+    }
+
+    private var canReuse: Bool {
+        let system = ProcessInfo.processInfo
+        return locked { reusable } && !system.isLowPowerModeEnabled &&
+            [.nominal, .fair].contains(system.thermalState) && os_proc_available_memory() >= 768 << 20
+    }
+
+    private func onReusableModel(_ model: URL, _ body: @escaping @Sendable () -> Bool) {
+        onModelThread(model) { [self] in
+            let keep = canReuse
+            if !keep { discardAuxiliary() }
+            expiry?.cancel()
+            expiry = nil
+            apx_set_aux_reuse(keep ? 1 : 0)
+            let success = body()
+            guard keep, success, canReuse else {
+                if keep { apx_trim_model_cache() }
+                return
+            }
+            expiryID &+= 1
+            let id = expiryID
+            expiry = Task.detached(priority: .utility) { [weak self] in
+                do { try await Task.sleep(for: .seconds(20)) } catch { return }
+                guard let self else { return }
+                self.onEngineThread {
+                    if self.expiry?.isCancelled == false && self.expiryID == id { self.discardAuxiliary() }
+                }
+            }
         }
     }
 
@@ -141,6 +197,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
                     continuation.resume(throwing: Self.error(nil))
                     return
                 }
+                apx_chat_set_stream_interval(handle, 40)
                 self.locked { self.chat = EngineHandle(pointer: handle) }
                 if info.mapped_bytes > 0, !CommandLine.arguments.contains("--no-read-ahead") {
                     self.unreadWeights = model
@@ -304,7 +361,14 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
     func classify(json: String, count: Int, model: URL) async throws -> [Float] {
         #if APXEL_ENGINE
         return try await withCheckedThrowingContinuation { continuation in
-            onModelThread(model) {
+            onReusableModel(model) {
+                let free = os_proc_available_memory()
+                let warm = model.withUnsafeFileSystemRepresentation { apx_aux_is_warm($0) != 0 }
+                let required = ModelManifest.all.first { $0.id == model.lastPathComponent }?.totalBytes ?? 0
+                if free > 0 && free < (warm ? 0 : required) + (512 << 20) {
+                    continuation.resume(throwing: EngineError.refused(word("Insufficient memory. Close other models or try d3-lite.")))
+                    return false
+                }
                 var scores = [Float](repeating: 0, count: count)
                 let code = model.withUnsafeFileSystemRepresentation { path in
                     apx_decide_scores(path, json, &scores, Int32(count))
@@ -314,6 +378,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
                 } else {
                     continuation.resume(throwing: EngineError.refused("Classification failed (\(code))"))
                 }
+                return code == 0
             }
         }
         #else
@@ -348,10 +413,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
     func transcribe(_ request: TranscriptionRequest, model: URL, text: URL, report: URL) async throws -> Int32 {
         #if APXEL_ENGINE
         return try await withCheckedThrowingContinuation { continuation in
-            onModelThread(model) {
-                // The library loads a transcription model for this call and
-                // releases it after, so this runs on the engine thread like every
-                // other call that touches the GPU, and needs no open chat.
+            onReusableModel(model) {
                 let code = model.withUnsafeFileSystemRepresentation { modelPath in
                     request.wav.withUnsafeFileSystemRepresentation { wavPath in
                         text.withUnsafeFileSystemRepresentation { textPath in
@@ -363,6 +425,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
                     }
                 }
                 continuation.resume(returning: code)
+                return code == 0
             }
         }
         #else
@@ -479,10 +542,44 @@ private final class PieceSink: @unchecked Sendable {
     init(_ onPiece: @escaping @Sendable (StreamPiece) -> Void) {
         self.onPiece = onPiece
         callback = { text, done, context in
-            guard let text, let context else { return }
+            guard let context else { return }
             let sink = Unmanaged<PieceSink>.fromOpaque(context).takeUnretainedValue()
             sink.index += 1
+            guard let text else { return }
             sink.onPiece(StreamPiece(text: String(cString: text), done: done != 0, index: sink.index))
         }
+    }
+}
+
+private struct InteractiveInference: ViewModifier {
+    let engine: ApxEngine
+    @Environment(\.scenePhase) private var phase
+
+    func body(content: Content) -> some View {
+        #if APXEL_ENGINE
+        let thread = engine as? ApxEngineThread
+        content
+            .onChange(of: phase, initial: true) { thread?.allowReuse(phase == .active) }
+            .onDisappear { thread?.allowReuse(false) }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                thread?.allowReuse(false)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
+                if ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue {
+                    thread?.allowReuse(false)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                if ProcessInfo.processInfo.isLowPowerModeEnabled { thread?.allowReuse(false) }
+            }
+        #else
+        content
+        #endif
+    }
+}
+
+extension View {
+    func reuseWhileVisible(_ engine: ApxEngine) -> some View {
+        modifier(InteractiveInference(engine: engine))
     }
 }

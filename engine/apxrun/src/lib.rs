@@ -3,6 +3,7 @@
 //! the same shape as the app's llama.cpp runner.
 mod arms;
 mod asr;
+mod auxiliary;
 mod bench;
 mod build_info;
 mod capture;
@@ -44,6 +45,7 @@ pub(crate) fn text(p: *const c_char) -> Result<String, String> {
 /// Trim unused MLX allocations as the app changes model families.
 #[no_mangle]
 pub extern "C" fn apx_trim_model_cache() {
+    auxiliary::apx_set_aux_reuse(0);
     let _ = apxinf_mlx::clear_cache();
 }
 

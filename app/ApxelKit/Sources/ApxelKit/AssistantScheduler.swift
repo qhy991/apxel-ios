@@ -92,7 +92,7 @@ public final class AssistantScheduler {
         try await run(prompt, for: job, request: nil)
     }
 
-    private func run(_ prompt: String, for job: AssistantWork, request: PlannerRequest?) async throws -> String {
+    private func run(_ prompt: @autoclosure () -> String, for job: AssistantWork, request: PlannerRequest?) async throws -> String {
         try Task.checkCancellation()
         guard job != .transcription, work == nil, let store, let entry = selected(for: job) else {
             throw EngineError.unavailable
@@ -131,7 +131,7 @@ public final class AssistantScheduler {
         guard epoch == ticket, !Task.isCancelled else { throw CancellationError() }
         guard current.isOpen else { throw EngineError.refused(current.failure?.message ?? entry.displayName) }
         if job != .conversation { current.newConversation() }
-        await current.send(native?.input ?? prompt, tools: tools)
+        await current.send(native?.input ?? prompt(), tools: tools)
         guard epoch == ticket, !Task.isCancelled else { throw CancellationError() }
         if let failure = current.failure { throw EngineError.refused(failure.message) }
         guard let last = current.messages.last, last.role == .assistant, !last.text.isEmpty else {

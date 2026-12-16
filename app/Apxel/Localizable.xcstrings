@@ -4473,7 +4473,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "找出明天下午空闲的一小时"
+            "value": "明天下午空闲的 1 小时"
           }
         }
       }
@@ -5391,13 +5391,13 @@
         }
       }
     },
-    "Check the 30 minutes before each event tomorrow": {
+    "30 min before each meeting tomorrow": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检查明天每场会议前的 30 分钟"
+            "value": "明天每场会前 30 分钟"
           }
         }
       }
@@ -7587,6 +7587,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "已取消，未发送。"
+          }
+        }
+      }
+    },
+    "Enable screenshot tracking": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用截图记账"
+          }
+        }
+      }
+    },
+    "Save a payment screenshot after you pay. Apxel checks new screenshots on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款成功后截屏，Apxel 会在本机识别新截图并记账。"
+          }
+        }
+      }
+    },
+    "Set up automatic expenses": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置自动记账"
           }
         }
       }

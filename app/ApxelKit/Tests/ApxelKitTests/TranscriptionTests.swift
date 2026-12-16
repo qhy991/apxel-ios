@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 
@@ -455,6 +456,26 @@ struct TranscriptionTests {
         let outputRms = Self.rms(Self.samples(of: data))
         #expect(abs(inputRms - outputRms) < inputRms * 0.1,
                 "rms \(inputRms) -> \(outputRms)")
+    }
+
+    @Test("In-memory Omni audio matches the 16 kHz PCM path and respects the frame limit")
+    func inMemoryAudio() throws {
+        let scratch = try Self.scratch()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        for rate in [16_000, 24_000, 48_000] {
+            let input = scratch.appendingPathComponent("source.wav")
+            let output = scratch.appendingPathComponent("result.wav")
+            try Self.writeWav(samples: Self.tone(frames: rate * 3, rate: rate), rate: rate).write(to: input)
+            try AudioResample.toMono16k(source: input, destination: output)
+            let samples = try Self.samples(of: Data(contentsOf: output))
+            let memory = try AudioResample.monoSamples(AVAudioFile(forReading: input), limit: 48_800)
+            let actual = memory.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            #expect(samples.count == actual.count)
+            #expect(zip(samples, actual).allSatisfy { abs(Float($0) / 32768 - $1) < 0.0001 })
+            #expect(throws: AudioResampleError.self) {
+                try AudioResample.monoSamples(AVAudioFile(forReading: input), limit: 1_000)
+            }
+        }
     }
 
     // MARK: - Fixtures

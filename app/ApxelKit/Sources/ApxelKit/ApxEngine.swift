@@ -72,9 +72,8 @@ public struct BenchRun: Sendable, Hashable {
 public struct StreamPiece: Sendable, Hashable {
     public let text: String
     public let done: Bool
-    /// 1 for the first piece. The engine publishes one piece per token and a
-    /// last one that repeats the finished reply, so `index - 1` is how many
-    /// tokens the caller has been shown.
+    /// One-based token position. Intermediate snapshots may be skipped.
+    /// The final snapshot has index tokenCount + 1 for streamed chat.
     public let index: Int
 
     public init(text: String, done: Bool, index: Int) {

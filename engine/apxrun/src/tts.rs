@@ -17,7 +17,7 @@ use apxinf_model::tts_trait::{TtsExtension, TtsRequest, TtsSampling};
 use apxinf_model::{AutoModel, LoadOptions};
 
 /// 16-bit PCM mono WAV: 44-byte header, then one little-endian sample per frame.
-fn wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
+fn wav(samples: &[f32], sample_rate: u32) -> Result<(Vec<u8>, f64, f32, usize), String> {
     let frames = samples.len() as u32;
     let data = frames * 2;
     let mut out = Vec::with_capacity(44 + data as usize);
@@ -33,22 +33,33 @@ fn wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
     out.extend_from_slice(&16u16.to_le_bytes());
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data.to_le_bytes());
+    // Measure the unclipped samples while packing PCM. Avoid three additional
+    // passes over the full waveform and reject non-finite output before saving.
+    let (mut squares, mut peak, mut clipped) = (0.0_f64, 0.0_f32, 0_usize);
     for &sample in samples {
+        if !sample.is_finite() {
+            return Err("tts produced non-finite audio".into());
+        }
+        squares += f64::from(sample) * f64::from(sample);
+        peak = peak.max(sample.abs());
+        clipped += usize::from(sample.abs() > 1.0);
         let clamped = sample.clamp(-1.0, 1.0);
         out.extend_from_slice(&((clamped * 32767.0) as i16).to_le_bytes());
     }
-    out
+    let rms = (squares / samples.len().max(1) as f64).sqrt();
+    Ok((out, rms, peak, clipped))
 }
 
-/// Root-mean-square level and peak of a waveform, in the units the samples
-/// are in. An empty waveform reports zeros rather than a NaN.
-fn level(samples: &[f32]) -> (f64, f32) {
-    if samples.is_empty() {
-        return (0.0, 0.0);
-    }
-    let squares: f64 = samples.iter().map(|&s| (s as f64) * (s as f64)).sum();
-    let peak = samples.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
-    ((squares / samples.len() as f64).sqrt(), peak)
+#[test]
+fn pcm_levels_and_clipping() {
+    let (data, rms, peak, clipped) = wav(&[-2., -1., 0., 0.5, 1., 2.], 24_000).unwrap();
+    assert_eq!((peak, clipped, data.len()), (2., 2, 56));
+    assert!((rms - (10.25_f64 / 6.).sqrt()).abs() < 1e-12);
+    let samples: Vec<_> = data[44..].chunks_exact(2)
+        .map(|v| i16::from_le_bytes([v[0], v[1]])).collect();
+    assert_eq!(samples, [-32767, -32767, 0, 16383, 32767, 32767]);
+    assert_eq!(wav(&[], 24_000).unwrap().1, 0.);
+    assert!(wav(&[f32::NAN], 24_000).is_err());
 }
 
 /// Runs one request and writes the report and the WAV file.
@@ -97,8 +108,8 @@ pub fn run(
     if audio.channels != 1 {
         return Err(format!("tts returned {} channels; the WAV writer is mono", audio.channels));
     }
-    let (rms, peak) = level(&audio.samples);
-    let clipped = audio.samples.iter().filter(|s| s.abs() > 1.0).count();
+    drop(model);
+    let (bytes, rms, peak, clipped) = wav(&audio.samples, audio.sample_rate)?;
     let duration = audio.samples.len() as f64 / audio.sample_rate.max(1) as f64;
     writeln!(
         out,
@@ -121,7 +132,6 @@ pub fn run(
     if audio.samples.is_empty() || rms == 0.0 {
         return Err("tts produced no audible samples".into());
     }
-    let bytes = wav(&audio.samples, audio.sample_rate);
     std::fs::write(wav_path, &bytes).map_err(|e| format!("cannot write {wav_path}: {e}"))?;
     writeln!(out, "wav            {} bytes -> {wav_path}", bytes.len()).map_err(|e| e.to_string())?;
     Ok(())

@@ -29,9 +29,7 @@ public enum AudioResampleError: Error, Equatable {
 ///
 /// The family resamples nothing itself and refuses a WAV that is not at its rate
 /// or that carries more than one channel, so the app converts before calling it.
-/// This is the only place a sample rate is changed, and it writes a real WAV
-/// through `AVAudioFile`, so the engine's own chunk walk reads the same file the
-/// reference does.
+/// Whisper consumes a WAV file and Omni consumes the same samples in memory.
 public enum AudioResample {
     /// The rate the family's contract reports; the app resamples to it.
     public static let targetRateHz: Double = 16_000
@@ -49,14 +47,7 @@ public enum AudioResample {
         } catch {
             throw AudioResampleError.cannotRead(source)
         }
-        let sourceFormat = input.processingFormat
-        guard let targetFormat = AVAudioFormat(commonFormat: .pcmFormatInt16,
-                                               sampleRate: targetRateHz,
-                                               channels: targetChannels,
-                                               interleaved: true),
-              let converter = AVAudioConverter(from: sourceFormat, to: targetFormat) else {
-            throw AudioResampleError.noConverter(sourceRate: sourceFormat.sampleRate)
-        }
+        let targetFormat = try format(for: input)
         try? FileManager.default.removeItem(at: destination)
         let output: AVAudioFile
         do {
@@ -64,6 +55,47 @@ public enum AudioResample {
                                      commonFormat: .pcmFormatInt16, interleaved: true)
         } catch {
             throw AudioResampleError.cannotWrite(destination)
+        }
+
+        try convert(input, to: targetFormat) { buffer in
+            do {
+                try output.write(from: buffer)
+            } catch {
+                throw AudioResampleError.cannotWrite(destination)
+            }
+        }
+    }
+
+    /// Omni takes normalized floats. Keep the same PCM conversion as Whisper
+    /// without writing and reopening an intermediate recording.
+    public static func monoSamples(_ input: AVAudioFile, limit: Int) throws -> Data {
+        let targetFormat = try format(for: input)
+        var floats = [Float]()
+        try convert(input, to: targetFormat) { buffer in
+            try Task.checkCancellation()
+            let count = Int(buffer.frameLength)
+            guard let channel = buffer.int16ChannelData?[0], floats.count + count <= limit else {
+                throw AudioResampleError.failed("Invalid or oversized audio")
+            }
+            for i in 0..<count { floats.append(Float(channel[i]) * (1.0 / 32768)) }
+        }
+        guard !floats.isEmpty else { throw AudioResampleError.failed("Empty audio") }
+        return floats.withUnsafeBytes { Data($0) }
+    }
+
+    private static func format(for input: AVAudioFile) throws -> AVAudioFormat {
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: targetRateHz,
+                                         channels: targetChannels, interleaved: true) else {
+            throw AudioResampleError.noConverter(sourceRate: input.processingFormat.sampleRate)
+        }
+        return format
+    }
+
+    private static func convert(_ input: AVAudioFile, to targetFormat: AVAudioFormat,
+                                write: (AVAudioPCMBuffer) throws -> Void) throws {
+        let sourceFormat = input.processingFormat
+        guard let converter = AVAudioConverter(from: sourceFormat, to: targetFormat) else {
+            throw AudioResampleError.noConverter(sourceRate: sourceFormat.sampleRate)
         }
 
         // One input chunk at a time, so a clip longer than memory still converts.
@@ -122,11 +154,7 @@ public enum AudioResample {
                 throw AudioResampleError.failed(error?.localizedDescription ?? "the converter failed")
             }
             if outputBuffer.frameLength > 0 {
-                do {
-                    try output.write(from: outputBuffer)
-                } catch {
-                    throw AudioResampleError.cannotWrite(destination)
-                }
+                try write(outputBuffer)
             }
             if status == .endOfStream {
                 done = true

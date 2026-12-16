@@ -12,6 +12,10 @@ typedef struct {
 } ApxRunOptions;
 // Serialized with inference on the engine thread. Live arrays remain owned.
 void apx_trim_model_cache(void);
+// Opt-in one-entry ASR or classification cache on the calling thread.
+// Pass 0 on that same thread to release it. Disabled by default.
+void apx_set_aux_reuse(int32_t enabled);
+int32_t apx_aux_is_warm(const char *model_path);
 int32_t apxrun_report(const ApxRunOptions * options);
 
 // Streaming chat: one handle holds the model and the conversation across turns,
@@ -38,6 +42,10 @@ int32_t      apx_chat_send(ApxChat * chat, const char * user_text, int32_t max_t
 int32_t      apx_chat_reroll(ApxChat * chat, const char * user_text, int32_t max_tokens,
                              ApxChatPieceFn on_piece, void * ctx);
 void         apx_chat_set_thinking(ApxChat * chat, int32_t on);
+// Optional. Zero (default) publishes every token. With 1..250 ms, skipped
+// snapshots call on_piece(NULL, 0, ctx) to count tokens. First and final
+// snapshots always carry the full text. Applies to send and reroll only.
+void         apx_chat_set_stream_interval(ApxChat * chat, uint32_t milliseconds);
 void         apx_chat_reset(ApxChat * chat);
 void         apx_chat_stats(const ApxChat * chat, ApxChatStats * out);
 int32_t      apx_chat_turns(const ApxChat * chat);

@@ -66,6 +66,7 @@ pub struct ApxChat {
     /// default because that is what the checkpoint ships with; a pelican
     /// drawing spends the whole budget thinking otherwise.
     thinking: bool,
+    stream_interval: std::time::Duration,
     /// Where the last turn began in `history` and the text that opened it, so a
     /// re-roll can replay that text against exactly the context the first attempt
     /// saw rather than against its own reply.
@@ -165,6 +166,7 @@ impl ApxChat {
                 history: Vec::new(),
                 eos,
                 thinking: true,
+                stream_interval: std::time::Duration::ZERO,
                 last_turn_start: 0,
                 last_user: None,
                 stats: ApxChatStats::default(),
@@ -293,16 +295,24 @@ impl ApxChat {
             } = self;
             let mut produced = Vec::new();
             let mut visible = None;
+            let mut last_publish: Option<Instant> = None;
+            let interval = self.stream_interval;
             let mut first: Option<f64> = None;
             let on_token = |token: apxinf_model::GeneratedToken| {
                 if first.is_none() {
                     first = Some(started.elapsed().as_secs_f64());
                 }
-                if cb.is_some() {
+                if let Some(callback) = cb {
                     produced.push(token.token_id);
+                    if !interval.is_zero() && last_publish.is_some_and(|t| t.elapsed() < interval) {
+                        // Count the token without decoding an invisible full snapshot.
+                        callback(std::ptr::null(), 0, ctx);
+                        return;
+                    }
                     let so_far = tokenizer.decode_with_options(&produced, true).unwrap_or_default();
                     emit(cb, ctx, &so_far, false);
-                    visible = Some(so_far);
+                    last_publish = Some(Instant::now());
+                    visible = Some((produced.len(), so_far));
                 }
             };
             let output = match stop {
@@ -315,15 +325,13 @@ impl ApxChat {
                 None => model.generate_streaming_with_options(LlmInput::text(&ids), &options, on_token),
             }
             .map_err(|e| e.to_string())?;
-            // A cancelled turn ends at the next token boundary with the published
-            // prefix, so what is stored is what the caller saw.
-            // The EOS id is published before the driver stops, and
-            // `skip_special_tokens` drops it from the text, so the stored turn is the
-            // visible reply.
+            // Always flush the exact generated prefix, including a cancellation
+            // between frames. Never use the last displayed frame as history.
             let generated = output.token_ids();
-            let reply = visible.filter(|_| produced == generated).unwrap_or_else(|| {
-                tokenizer.decode_with_options(&generated, true).unwrap_or_default()
-            });
+            let reply = match visible {
+                Some((n, text)) if n == generated.len() && produced == generated => text,
+                _ => tokenizer.decode_with_options(&generated, true).unwrap_or_default(),
+            };
             (generated, reply, first.unwrap_or(-1.0))
         };
         // Published before the final call, because a caller reading the numbers back in
@@ -593,6 +601,15 @@ fn guarded(chat: &mut ApxChat, call: impl FnOnce(&mut ApxChat) -> Result<(), Str
 pub extern "C" fn apx_chat_set_thinking(chat: *mut ApxChat, on: c_int) {
     if let Some(chat) = unsafe { chat.as_mut() } {
         chat.set_thinking(on != 0);
+    }
+}
+
+/// Opt in to periodic snapshots. Skipped tokens still deliver a null tick.
+/// The first and final callbacks always carry text.
+#[no_mangle]
+pub extern "C" fn apx_chat_set_stream_interval(chat: *mut ApxChat, milliseconds: u32) {
+    if let Some(chat) = unsafe { chat.as_mut() } {
+        chat.stream_interval = std::time::Duration::from_millis(milliseconds.min(250) as u64);
     }
 }
 

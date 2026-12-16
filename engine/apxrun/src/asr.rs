@@ -13,9 +13,8 @@ use std::io::Write;
 use std::os::raw::c_int;
 use std::time::Instant;
 
-use apxinf_core::Device;
+use crate::auxiliary::Auxiliary;
 use apxinf_model::asr_trait::AsrRequest;
-use apxinf_model::{AutoModel, LoadOptions};
 
 /// Mono samples in `[-1, 1]` from a WAV, with the rate and channel count the
 /// file actually holds so a mismatch can name them.
@@ -125,8 +124,8 @@ pub fn run(
     out.flush().map_err(|e| e.to_string())?;
 
     let started = Instant::now();
-    let mut model = AutoModel::load_model(Device::Metal(0), model_path, &LoadOptions::default())
-        .map_err(|e| e.to_string())?;
+    let mut loaded = Auxiliary::load(model_path)?;
+    let model = &mut loaded.model;
     writeln!(out, "load           {:.3} s, resident {:.2} GiB", started.elapsed().as_secs_f64(), resident())
         .map_err(|e| e.to_string())?;
 
@@ -207,6 +206,7 @@ pub fn run(
     if transcript.text.trim().is_empty() && level(&samples) > 1e-4 {
         return Err("asr produced no text for audio that is not silent".into());
     }
+    loaded.recycle();
     Ok(())
 }
 

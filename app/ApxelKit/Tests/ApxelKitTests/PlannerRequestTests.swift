@@ -24,6 +24,16 @@ struct PlannerRequestTests {
         #expect(expense.decode(call("total")).flatMap(ExpenseQuery.decode) == .total)
     }
 
+    @Test func definitionsContainNoRequests() throws {
+        let a = PlannerRequest.schedule("private calendar title")
+        let b = PlannerRequest.schedule("another private title")
+        let schema = try a.schema()
+        #expect(try b.schema() == schema)
+        #expect(!schema.contains("private"))
+        #expect(try PlannerRequest.expense("private purchase").schema() != schema)
+        #expect(try !PlannerRequest.expense("private purchase").schema().contains("private"))
+    }
+
     @Test func incompleteOrAmbiguousCallsFailClosed() {
         let command = PlannerRequest.schedule("明天去开会")
         for value in [call("delete"), call("event"), call("event", title: "交钱"),

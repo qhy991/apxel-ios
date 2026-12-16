@@ -72,7 +72,7 @@ The Assistant home screen should appear. Repeat steps 3 and 4 after editing Swif
 1. Ask “Email demo@example.org saying I would like some fish.” Check the editable address, subject and message. Stop at the preview for this test.
 2. To send from your account, open Settings → Apps → Mail → Mail Accounts → Add Account. On iOS 17 use Settings → Mail → Accounts. Sign in with your own sending address, enable Mail and return to Apxel. Select **Review in Mail** and check all fields before sending. This does not grant Apxel access to the inbox. See [Apple’s account setup guide](https://support.apple.com/guide/iphone/iph44d1ae58a/ios).
 3. In Deploy, install Qwen3 0.6B for chat (about 1.52 GB). After verification, select Agent in Assistant and ask about tomorrow’s availability. Grant calendar access if you want to check events.
-4. For automatic expenses, full Photos access enables discovery of new payment screenshots. Screenshot a successful CNY purchase, return to Apxel and open **Auto expenses · Reports**. Limited access covers selected images only. Allow notifications for a monthly reminder on the first at 9 AM local time.
+4. Open **Auto expenses · Reports → Enable screenshot tracking** and allow full Photos access once to discover new payment screenshots. Screenshot a successful CNY purchase, return to Apxel and open **Auto expenses · Reports**. Limited access covers selected images only. Allow notifications for a monthly reminder on the first at 9 AM local time.
 
 ## Troubleshooting
 

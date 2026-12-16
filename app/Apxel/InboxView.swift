@@ -96,9 +96,8 @@ struct InboxCard: View {
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
-            }.padding(14).contentShape(Rectangle())
+            }.padding(14).contentShape(Rectangle()).multilineTextAlignment(.leading)
         }.buttonStyle(.plain)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
     }
 }
 

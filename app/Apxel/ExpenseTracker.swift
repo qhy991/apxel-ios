@@ -2,6 +2,7 @@ import ApxelKit
 import BackgroundTasks
 import Photos
 import UIKit
+import os
 import Vision
 
 /// All synchronous PhotoKit and Vision requests run on this worker, away from the UI.
@@ -25,7 +26,6 @@ private actor ReceiptScanner {
     }
 
     private let engine = makeEngine()
-    private let media = OmniMedia()
     private let omni = OmniSession()
 
     private func read(_ asset: PHAsset, allowReview: Bool, crop: inout Data?) throws -> [ReceiptLine]? {
@@ -131,15 +131,14 @@ private actor ReceiptScanner {
                 let rect = CGRect(x: area.minX * w, y: (1 - area.maxY) * h, width: area.width * w, height: area.height * h)
                     .insetBy(dx: -w * 0.06, dy: -h * 0.03)
                 if let region = image.cropping(to: rect.intersection(CGRect(x: 0, y: 0, width: w, height: h))) {
-                    crop = UIImage(cgImage: region).pngData()
+                    crop = try? OmniMedia.pixels(region)
                 }
             }
         }
         return checked
     }
 
-    private func review(_ crop: Data, folder: URL) async throws -> String {
-        let pixels = try await media.downsample(crop)
+    private func review(_ pixels: Data, folder: URL) async throws -> String {
         try Task.checkCancellation()
         let answer = try await omni.ask(on: engine, folder: folder,
             question: "这是付款截图。仅当付款成功且未退款时输出实际支付的人民币金额，保留两位小数，不要货币符号。待付款、失败、退款或无法确认时只输出 NONE。不要解释。",
@@ -170,12 +169,14 @@ private actor ReceiptScanner {
             let asset = assets.object(at: i)
             guard let date = asset.creationDate, date >= since, asset.mediaSubtypes.contains(.photoScreenshot),
                   !updated.hasProcessed(asset.localIdentifier, at: date) else { continue }
-            var crop: Data?
-            guard let lines = try? autoreleasepool(invoking: { try read(asset, allowReview: canReview, crop: &crop) }) else { continue }
-            var answer: String?
             let system = ProcessInfo.processInfo
-            if canReview, let crop, !system.isLowPowerModeEnabled,
-               system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
+            let reviewAllowed = canReview && !system.isLowPowerModeEnabled &&
+                system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue &&
+                os_proc_available_memory() > (usedOmni ? 640 << 20 : ModelManifest.lfm3Omni.totalBytes + (768 << 20))
+            var crop: Data?
+            guard let lines = try? autoreleasepool(invoking: { try read(asset, allowReview: reviewAllowed, crop: &crop) }) else { continue }
+            var answer: String?
+            if let crop,
                await MainActor.run(body: { UIApplication.shared.applicationState == .active }) {
                 usedOmni = true
                 answer = try? await review(crop, folder: store.home(ModelManifest.lfm3Omni))

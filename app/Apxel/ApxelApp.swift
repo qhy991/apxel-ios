@@ -364,7 +364,7 @@ struct RootView: View {
                 if phase == .active {
                     Task {
                         let tracker = ExpenseTracker.shared
-                        await tracker.refresh(ask: true)
+                        await tracker.refresh()
                         await reports.sync(ask: tracker.book.entries.contains { !$0.pending })
                     }
                 } else if phase == .background {
