@@ -13,6 +13,7 @@ use std::{collections::HashMap, path::Path};
 pub(super) struct Network {
     pub stream: Stream,
     pub(super) quant: KQuantKernels,
+    ffn: super::fused::FeedForward,
     decode: super::fused::Decode,
     matrices: HashMap<String, QMatrix>,
     dense: HashMap<String, A>,
@@ -117,6 +118,7 @@ impl Network {
         let stream = Stream::metal(0)?;
         Ok(Self {
             quant: KQuantKernels::new(&stream)?,
+            ffn: super::fused::FeedForward::new(&stream)?,
             decode: super::fused::Decode::new(&stream)?,
             conv: CausalDepthwiseConv::new(&stream)?,
             text_qk: super::fused::QkRope::new(&stream)?,
@@ -274,6 +276,13 @@ impl Network {
         };
         // A resumed prompt has n query rows but base+n keys. Row zero
         // can see every media token and its own key, never a future question token.
+        // The codec and microphone encoders keep only the causal history
+        // visible to the next row. Rotary IDs above remain absolute.
+        let base = if matches!(tower, Audio | Wave) {
+            base.min(32)
+        } else {
+            base
+        };
         let end = base + n;
         let band = |width: usize| {
             let values = (0..n * end)
@@ -294,7 +303,7 @@ impl Network {
         } else {
             None
         };
-        let mask = if n > 1 && end > window {
+        let mask = if (n > 1 || matches!(tower, Audio | Wave)) && end > window {
             Some(band(window)?)
         } else {
             causal.clone()
@@ -406,6 +415,17 @@ impl Network {
             k = keys.slice_axis(2, start, end)?;
             v = values.slice_axis(2, start, end)?;
             state.kv = Some((keys, values));
+        } else if matches!(tower, Audio | Wave) {
+            if let Some((keys, values)) = state.kv.take() {
+                k = A::concat(&[&keys, &k], 2)?;
+                v = A::concat(&[&values, &v], 2)?;
+            }
+            let end = k.shape()[2];
+            let start = end.saturating_sub(32);
+            state.kv = Some((
+                k.slice_axis(2, start, end)?.contiguous()?,
+                v.slice_axis(2, start, end)?.contiguous()?,
+            ));
         }
         let mask = if local || matches!(tower, Audio | Wave) {
             pos.mask.as_ref()
@@ -466,6 +486,11 @@ impl Network {
             let taps = w.shape()[1];
             if tower == Text {
                 state.history = Some(bx.clone())
+            } else {
+                state.history = Some(
+                    bx.slice_axis(0, len.saturating_sub(taps - 1), len)?
+                        .copy()?,
+                );
             }
             self.conv
                 .call(&bx.reshape(&[1, len, d])?, &w.reshape(&[d, taps, 1])?)?
@@ -547,12 +572,22 @@ impl Network {
             }
             x = x.add(&y)?;
             let z = self.norm(&x, &format!("{b}.{ln2}"))?;
-            let gate = self.linear(&z, &format!("{b}.ffn_gate"))?;
-            let up = self.linear(&z, &format!("{b}.ffn_up"))?;
-            let mut ff = self.linear(
-                &gate.mul(&gate.sigmoid()?)?.mul(&up)?,
-                &format!("{b}.ffn_down"),
-            )?;
+            let activated = if tower == Text && n == 1 {
+                self.ffn.pair(
+                    &z,
+                    self.matrix(&format!("{b}.ffn_gate"))?,
+                    self.matrix(&format!("{b}.ffn_up"))?,
+                )?
+            } else {
+                let gate = self.linear(&z, &format!("{b}.ffn_gate"))?;
+                let up = self.linear(&z, &format!("{b}.ffn_up"))?;
+                if tower == Vision {
+                    self.ffn.activate(gate, up)?
+                } else {
+                    gate.mul(&gate.sigmoid()?)?.mul(&up)?
+                }
+            };
+            let mut ff = self.linear(&activated, &format!("{b}.ffn_down"))?;
             if tower == Text {
                 ff = self.norm(&ff, &format!("{b}.post_ffw_norm"))?
             }
@@ -626,6 +661,28 @@ fn mobile_matvec_matches_apxinf() -> Result<()> {
         let expected = net.quant.matmul(w, &input)?.to_bytes()?;
         let actual = net.linear(&input, name)?.to_bytes()?;
         assert!(actual == expected, "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires Apple GPU and verified GGUF weights"]
+fn paired_ffn_matches_apxinf() -> Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var_os("APX_OMNI_DIR").unwrap());
+    let mut net = Network::new()?;
+    net.load(&dir.join("LFM3-Omni-2B-Q4_K_M.gguf"), false)?;
+    for i in 0..24 {
+        let x = net.embed(&[100 + i * 39])?;
+        let gate = net.matrix(&format!("blk.{i}.ffn_gate"))?;
+        let up = net.matrix(&format!("blk.{i}.ffn_up"))?;
+        let a = net.quant.matmul(gate, &x)?;
+        let b = net.quant.matmul(up, &x)?;
+        let reference = a.mul(&a.sigmoid()?)?.mul(&b)?.to_bytes()?;
+        for actual in [net.ffn.activate(a, b)?, net.ffn.pair(&x, gate, up)?] {
+            let bytes = actual.to_bytes()?;
+            let diff = bytes.iter().zip(&reference).filter(|(a, b)| a != b).count();
+            assert_eq!(diff, 0, "layer {i}");
+        }
     }
     Ok(())
 }

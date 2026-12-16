@@ -60,6 +60,7 @@ struct OmniCamera: View {
     @State private var frame: Data?
     @State private var description = ""
     @State private var problem: String?
+    @State private var compare = false
     @State private var live = false
     @State private var processing = false
 
@@ -75,7 +76,8 @@ struct OmniCamera: View {
                 if let problem { Text(problem).foregroundStyle(.red) }
                 if !description.isEmpty { Text(description).font(.body).lineLimit(5) }
                 if processing { ProgressView().controlSize(.small) }
-                Text("Live descriptions sample one frame at a time on this device. No video is saved.")
+                Toggle("Compare successive frames", isOn: $compare).disabled(live)
+                Text("Similar frames are skipped. No video is saved.")
                     .font(.footnote).foregroundStyle(.secondary)
                 HStack {
                     Button {
@@ -122,24 +124,28 @@ struct OmniCamera: View {
         problem = nil
         var previous: Data?
         while !Task.isCancelled, live, let current = frame {
-            if ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue {
+            let system = ProcessInfo.processInfo
+            guard let delay = LiveInput.delay(thermal: system.thermalState, lowPower: system.isLowPowerModeEnabled) else {
                 problem = word("Live descriptions paused while this iPhone cools down.")
                 live = false
                 return
             }
             do {
-                if previous != current {
-                    previous = current
+                let pixels = try await media.downsample(current, side: 256)
+                if previous.map({ LiveInput.changed(pixels, since: $0) }) ?? true {
                     processing = true
                     defer { processing = false }
-                    let pixels = try await media.downsample(current, side: 256)
+                    let pair = compare ? previous : nil
+                    let prompt = pair == nil ? word("Describe the photo in one sentence.")
+                        : word("What changed from the first image to the second? Answer in one sentence.")
                     let reply = try await session.ask(on: model.engine, folder: model.store.home(model.entry),
-                        question: word("Describe the photo in one sentence."), history: [],
-                        photo: pixels, sound: Data(), limit: 48) { _ in }
+                        question: prompt, history: [], photo: (pair ?? Data()) + pixels,
+                        sound: Data(), limit: 48) { _ in }
                     try Task.checkCancellation()
+                    previous = pixels
                     description = reply.text
                 }
-                try await Task.sleep(for: .seconds(2))
+                try await Task.sleep(for: .seconds(max(2, delay * 3)))
             } catch is CancellationError { return }
             catch { problem = Failure(error).message; live = false; return }
         }

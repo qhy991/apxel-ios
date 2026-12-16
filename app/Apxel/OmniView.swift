@@ -10,13 +10,14 @@ struct OmniView: View {
     @State private var media = OmniMedia()
     @State private var recorder = Recorder()
     @State private var reader = OmniReader()
-    @State private var voice = SpeechPlayer()
-    @State private var previewWAV: Data?
+    @State private var voice = OmniPlayback()
+    @State private var previewPCM: Data?
     @State private var voiceJob: Task<Void, Never>?
     @State private var history: [[String]] = []
     @State private var lastQuestion = ""
     @State private var selection: PhotosPickerItem?
     @State private var camera = false
+    @State private var talk = false
     @State private var importing = false
     @State private var preparing = false
     @State private var preview: UIImage?
@@ -158,7 +159,20 @@ struct OmniView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(model.entry.displayName)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        staging?.cancel()
+                        stopReading()
+                        typing = false
+                        talk = true
+                    } label: { Label("Voice chat", systemImage: "waveform.circle") }.disabled(busy)
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .sheet(isPresented: $talk) {
+                OmniTalk(model: model, session: session, media: media)
+            }
             .sheet(isPresented: $camera) {
                 OmniCamera(model: model, session: session, media: media) { data in
                     Task {
@@ -221,7 +235,7 @@ struct OmniView: View {
 
     private func stopReading() {
         reader.stop()
-        if voice.isPlaying { voice.stop() }
+        voice.stop()
     }
 
     private var voiceControls: some View {
@@ -229,30 +243,33 @@ struct OmniView: View {
             if let voiceJob {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Button("Cancel voice preview") { voiceJob.cancel() }
+                    Button("Cancel voice preview") { voiceJob.cancel(); voice.stop() }
                 }
             } else {
                 Button {
                     let wasPlaying = voice.isPlaying
                     stopReading()
                     if wasPlaying { return }
-                    if let previewWAV {
-                        voice.play(data: previewWAV)
-                        if let failure = voice.failure { problem = failure }
-                        return
-                    }
                     let sample = String(formattedAnswer.characters.prefix(80))
                     problem = nil
                     voiceJob = Task {
                         defer { voiceJob = nil }
                         do {
-                            let wav = try await session.voice(on: model.engine, folder: model.store.home(model.entry), text: sample)
-                            try Task.checkCancellation()
-                            previewWAV = wav
-                            voice.play(data: wav)
-                            if let failure = voice.failure { problem = failure }
-                        } catch is CancellationError { return }
-                        catch { problem = Failure(error).message }
+                            if let previewPCM {
+                                try voice.enqueue(previewPCM)
+                            } else {
+                                var pcm = Data()
+                                for try await part in session.voice(on: model.engine, folder: model.store.home(model.entry), text: sample) {
+                                    try Task.checkCancellation()
+                                    try voice.enqueue(part)
+                                    pcm.append(part)
+                                }
+                                try Task.checkCancellation()
+                                previewPCM = pcm
+                            }
+                            voice.finish()
+                        } catch is CancellationError { voice.stop() }
+                        catch { voice.stop(); problem = Failure(error).message }
                     }
                 } label: {
                     if voice.isPlaying { Label("Stop reading", systemImage: "stop.circle") }
@@ -379,7 +396,7 @@ struct OmniView: View {
         if question == lastQuestion { question = "" }
         answer = ""
         lastQuestion = ""
-        previewWAV = nil
+        previewPCM = nil
         result = nil
         problem = nil
     }
@@ -389,7 +406,7 @@ struct OmniView: View {
         stopReading()
         history = Array((history + [[lastQuestion, result.text]]).suffix(6))
         if question == lastQuestion { question = "" }
-        previewWAV = nil
+        previewPCM = nil
         self.result = nil
         answer = ""
         typing = focus
@@ -400,7 +417,7 @@ struct OmniView: View {
         stopReading()
         typing = false
         answer = ""
-        previewWAV = nil
+        previewPCM = nil
         result = nil
         problem = nil
         let id = UUID()
@@ -432,14 +449,52 @@ struct OmniView: View {
     private func runSample() async {
         guard CommandLine.arguments.contains("--smoke-omni") else { return }
         do {
+            if CommandLine.arguments.contains("--show-voice-chat") {
+                talk = true
+                return
+            }
+            if CommandLine.arguments.contains("--smoke-dialog") {
+                let folder = model.store.home(model.entry)
+                let zh = CommandLine.arguments.contains("--zh-voice")
+                let sample = zh ? "晴天的天空是什么颜色？" : "What color is the sky?"
+                var pcm = Data()
+                for try await part in session.voice(on: model.engine, folder: folder, text: sample) {
+                    pcm.append(part)
+                }
+                let heard = try await session.transcribeTurn(on: model.engine, folder: folder,
+                                                           audio: try await media.resamplePreview(pcm), language: zh ? .chinese : .english)
+                let reply = try await session.replyToTurn(on: model.engine, folder: folder, text: heard, history: [])
+                pcm.removeAll()
+                for try await part in session.voice(on: model.engine, folder: folder, text: String(reply.text.prefix(80))) {
+                    pcm.append(part)
+                }
+                let spoken = try await session.transcribeTurn(on: model.engine, folder: folder,
+                                                             audio: try await media.resamplePreview(pcm), language: zh ? .chinese : .english)
+                question = heard
+                answer = reply.text + "\n\n" + spoken
+                return
+            }
+            if CommandLine.arguments.contains("--smoke-frames") {
+                let red = [UInt32](repeating: 0xff0000ff, count: 65536)
+                let blue = [UInt32](repeating: 0xffff0000, count: 65536)
+                photo = (red + blue).withUnsafeBytes { Data($0) }
+                question = "Name the two colors in order, first image then second image."
+                ask()
+                return
+            }
             if CommandLine.arguments.contains("--smoke-voice") {
                 let zh = CommandLine.arguments.contains("--zh-voice")
                 let sample = zh ? "今天的天空是蓝色的。" : "The sky is blue."
-                let wav = try await session.voice(on: model.engine, folder: model.store.home(model.entry), text: sample)
-                let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
-                defer { try? FileManager.default.removeItem(at: temp) }
-                try wav.write(to: temp)
-                audio = try await media.prepareAudio(temp)
+                let start = ProcessInfo.processInfo.systemUptime
+                var pcm = Data()
+                var arrivals: [Double] = []
+                for try await part in session.voice(on: model.engine, folder: model.store.home(model.entry), text: sample) {
+                    arrivals.append(ProcessInfo.processInfo.systemUptime - start)
+                    pcm.append(part)
+                }
+                let dest = URL.cachesDirectory.appendingPathComponent("omni-voice-timing.json")
+                try JSONEncoder().encode(arrivals).write(to: dest, options: .atomic)
+                audio = try await media.resamplePreview(pcm)
                 question = zh ? "请逐字转写录音中的中文，不要翻译。" : "Transcribe the recording."
                 ask()
                 return
@@ -492,6 +547,7 @@ struct OmniView: View {
         let photoSide: Int
         let changingPixels: Bool
         let stagedPhoto: Bool
+        let paced: Bool
     }
 
     // Debug or explicitly instrumented builds only. Record timings and process footprint, never media or prompt content.
@@ -515,8 +571,14 @@ struct OmniView: View {
         let staged = flags.contains("--bench-stage") && audio.isEmpty
         let fresh = flags.contains("--bench-new-photos") || staged
         if staged { session.prepare(on: model.engine, folder: model.store.home(model.entry)) }
-        let count = flags.contains("--bench-sustained") ? 100 : 11
-        for _ in 0..<count {
+        let paced = flags.contains("--bench-paced")
+        let count = paced ? 40 : (flags.contains("--bench-sustained") ? 100 : 11)
+        for i in 0..<count {
+            if paced && i > 0 {
+                let system = ProcessInfo.processInfo
+                guard let delay = LiveInput.delay(thermal: system.thermalState, lowPower: system.isLowPowerModeEnabled) else { break }
+                try await Task.sleep(for: .seconds(delay))
+            }
             if ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue { break }
             if fresh, !photo.isEmpty {
                 // One channel of a corner pixel changes, invalidating the image cache.
@@ -539,7 +601,7 @@ struct OmniView: View {
         monitor.cancel()
         let report = Report(samples: rows, peakFootprintBytes: await monitor.value,
                             lowPowerMode: DeviceConditions.read().lowPowerMode, hasAudio: !audio.isEmpty,
-                            photoSide: photo.count == 256 * 256 * 4 ? 256 : 384, changingPixels: fresh, stagedPhoto: staged)
+                            photoSide: photo.count == 256 * 256 * 4 ? 256 : 384, changingPixels: fresh, stagedPhoto: staged, paced: paced)
         try JSONEncoder().encode(report).write(to: destination, options: .atomic)
     }
     #endif

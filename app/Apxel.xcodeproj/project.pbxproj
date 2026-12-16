@@ -19,6 +19,7 @@
 		9065D76A39904BA4D987C7ED /* OmniView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80BBF6AF7920F8BC8A8C6BC5 /* OmniView.swift */; };
 		07245395B484A72A5E0B63C4 /* Recorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22D482F16C1243C1B046BA7 /* Recorder.swift */; };
 		02245395B484A72A5E0B63C7 /* OmniCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = A22D482F16C1243C1B046CA7 /* OmniCamera.swift */; };
+		02245395B484A72A5E0B63CA /* OmniTalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = A22D482F16C1243C1B046CAA /* OmniTalk.swift */; };
 		C3782FEFBBCF6589FF7955D8 /* SharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A010D7AF8983E6DF470BF7EF /* SharedViews.swift */; };
 		8EE559E4589727545C1E4FB2 /* SpeakView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C9672C49ACD18FA88FDBCC /* SpeakView.swift */; };
 		ABADB09D91848748032FD7E6 /* SpeechPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D998E3CC2E84F0B047A0D6C7 /* SpeechPlayer.swift */; };
@@ -45,6 +46,7 @@
 		80BBF6AF7920F8BC8A8C6BC5 /* OmniView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniView.swift; sourceTree = "<group>"; };
 		C22D482F16C1243C1B046BA7 /* Recorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recorder.swift; sourceTree = "<group>"; };
 		A22D482F16C1243C1B046CA7 /* OmniCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniCamera.swift; sourceTree = "<group>"; };
+		A22D482F16C1243C1B046CAA /* OmniTalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniTalk.swift; sourceTree = "<group>"; };
 		A010D7AF8983E6DF470BF7EF /* SharedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedViews.swift; sourceTree = "<group>"; };
 		A7C9672C49ACD18FA88FDBCC /* SpeakView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakView.swift; sourceTree = "<group>"; };
 		D998E3CC2E84F0B047A0D6C7 /* SpeechPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPlayer.swift; sourceTree = "<group>"; };
@@ -95,6 +97,7 @@
 				80BBF6AF7920F8BC8A8C6BC5 /* OmniView.swift */,
 				C22D482F16C1243C1B046BA7 /* Recorder.swift */,
 				A22D482F16C1243C1B046CA7 /* OmniCamera.swift */,
+				A22D482F16C1243C1B046CAA /* OmniTalk.swift */,
 				A010D7AF8983E6DF470BF7EF /* SharedViews.swift */,
 				A7C9672C49ACD18FA88FDBCC /* SpeakView.swift */,
 				D998E3CC2E84F0B047A0D6C7 /* SpeechPlayer.swift */,
@@ -206,6 +209,7 @@
 				9065D76A39904BA4D987C7ED /* OmniView.swift in Sources */,
 				07245395B484A72A5E0B63C4 /* Recorder.swift in Sources */,
 				02245395B484A72A5E0B63C7 /* OmniCamera.swift in Sources */,
+				02245395B484A72A5E0B63CA /* OmniTalk.swift in Sources */,
 				C3782FEFBBCF6589FF7955D8 /* SharedViews.swift in Sources */,
 				8EE559E4589727545C1E4FB2 /* SpeakView.swift in Sources */,
 				ABADB09D91848748032FD7E6 /* SpeechPlayer.swift in Sources */,

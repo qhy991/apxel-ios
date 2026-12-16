@@ -111,7 +111,12 @@ impl Network {
         Ok(codes)
     }
 
-    fn wave(&self, frames: &[Frame], active: &dyn Fn() -> bool) -> Result<Vec<f32>> {
+    fn windows(
+        &self,
+        frames: &[Frame],
+        state: &mut Synthesis,
+        active: &dyn Fn() -> bool,
+    ) -> Result<Vec<f32>> {
         let n = frames.len();
         if n == 0 {
             return Err(Error::Contract("empty voice response"));
@@ -135,7 +140,7 @@ impl Network {
             .reshape(&[n, 1, 512])?
             .broadcast_to(&[n, 6, 512])?
             .reshape(&[n * 6, 512])?;
-        let x = self.hidden(x, Tower::Wave, &mut Cache::default(), active)?;
+        let x = self.hidden(x, Tower::Wave, &mut state.cache, active)?;
         let polar = self
             .linear(&x, "a.gen.wav.tfm.out_proj")?
             .add(self.tensor("a.gen.wav.tfm.out_proj.bias")?)?
@@ -143,6 +148,22 @@ impl Network {
         let mag = polar.slice_axis(1, 0, 641)?.exp()?;
         let phase = polar.slice_axis(1, 641, 1282)?;
         let spectrum = A::concat(&[&mag.mul(&phase.cos()?)?, &mag.mul(&phase.sin()?)?], 1)?;
+        spectrum.matmul(&state.basis)?.to_f32_vec()
+    }
+}
+
+// Keep the decoder's causal context and the last three overlapping hops.
+// A new batch starts 960 samples before the preceding windows end.
+struct Synthesis {
+    cache: Cache,
+    basis: A,
+    circle: Vec<(f32, f32)>,
+    signal: Vec<f32>,
+    envelope: Vec<f32>,
+    first: bool,
+}
+impl Synthesis {
+    fn new(net: &Network) -> Result<Self> {
         // Real inverse DFT via one Metal GEMM. The real DC and Nyquist
         // coefficients are singletons, all other bins have a conjugate.
         let mut basis = vec![0f32; 1282 * 1280];
@@ -161,27 +182,41 @@ impl Network {
                 basis[(641 + k) * 1280 + t] = -s * scale;
             }
         }
-        let windows = spectrum
-            .matmul(&A::from_f32(&self.stream, &[1282, 1280], &basis)?)?
-            .to_f32_vec()?;
-        let mut samples = vec![0.; n * 1920 + 960];
-        let mut envelope = vec![0.; samples.len()];
+        Ok(Self {
+            cache: Cache::default(),
+            basis: A::from_f32(&net.stream, &[1282, 1280], &basis)?,
+            circle,
+            signal: vec![0.; 960],
+            envelope: vec![0.; 960],
+            first: true,
+        })
+    }
+
+    fn overlap(&mut self, windows: &[f32], finish: bool) -> Result<Vec<f32>> {
+        let count = windows.len() / 1280 * 320;
+        self.signal.resize(count + 960, 0.);
+        self.envelope.resize(count + 960, 0.);
         for (i, block) in windows.chunks_exact(1280).enumerate() {
             for (j, v) in block.iter().enumerate() {
-                let w = 0.5 - 0.5 * circle[j].1;
+                let w = 0.5 - 0.5 * self.circle[j].1;
                 let index = i * 320 + j;
-                samples[index] += v * w;
-                envelope[index] += w * w;
+                self.signal[index] += v * w;
+                self.envelope[index] += w * w;
             }
         }
-        let mut pcm = Vec::with_capacity(n * 1920);
-        for i in 480..480 + n * 1920 {
-            let v = samples[i] / envelope[i];
+        let start = if self.first { 480 } else { 0 };
+        let stop = if finish { count + 480 } else { count };
+        let mut pcm = Vec::with_capacity(stop - start);
+        for i in start..stop {
+            let v = self.signal[i] / self.envelope[i];
             if !v.is_finite() {
                 return Err(Error::Contract("invalid voice sample"));
             }
             pcm.push(v.clamp(-1., 1.));
         }
+        self.signal.drain(..count);
+        self.envelope.drain(..count);
+        self.first = false;
         Ok(pcm)
     }
 }
@@ -192,6 +227,7 @@ impl Model {
         path: &Path,
         text: &str,
         active: &dyn Fn() -> bool,
+        mut send: impl FnMut(&[f32]) -> bool,
     ) -> Result<Vec<f32>> {
         if text.is_empty() || text.contains("<|") || text.len() > 512 {
             return Err(Error::Contract("invalid voice prompt"));
@@ -220,6 +256,9 @@ impl Model {
         let mut cache = Cache::default();
         let mut frames = Vec::new();
         let mut rng = Sampler(314159);
+        let mut synthesis = Synthesis::new(net)?;
+        let mut rendered = 0;
+        let mut pcm = Vec::new();
         cache.reserve(ids.len(), 75);
         for _ in 0..75 {
             if !active() {
@@ -245,8 +284,30 @@ impl Model {
                 .sum(&[0], true)?
                 .cast(BF16)?;
             frames.push(codes);
+            if frames.len() - rendered == 8 {
+                let windows = net.windows(&frames[rendered..], &mut synthesis, active)?;
+                let part = synthesis.overlap(&windows, false)?;
+                if !active() || !send(&part) {
+                    return Err(Error::Contract("cancelled"));
+                }
+                pcm.extend(part);
+                rendered = frames.len();
+            }
         }
-        net.wave(&frames, active)
+        if frames.is_empty() {
+            return Err(Error::Contract("no speech frames"));
+        }
+        let tail = if rendered == frames.len() {
+            Vec::new()
+        } else {
+            net.windows(&frames[rendered..], &mut synthesis, active)?
+        };
+        let part = synthesis.overlap(&tail, true)?;
+        if !active() || !send(&part) {
+            return Err(Error::Contract("cancelled"));
+        }
+        pcm.extend(part);
+        Ok(pcm)
     }
 }
 
@@ -259,7 +320,16 @@ fn voice_roundtrip() {
     let proj = dir.join("mmproj-LFM3-Omni-2B-Q4_K_M.gguf");
     for (sentence, keyword) in [("The sky is blue.", "blue"), ("今天的天空是蓝色的。", "蓝")]
     {
-        let wav = model.speak(&proj, sentence, &|| true).unwrap();
+        let mut chunks = Vec::new();
+        let wav = model
+            .speak(&proj, sentence, &|| true, |part| {
+                chunks.push(part.to_vec());
+                true
+            })
+            .unwrap();
+        assert!(chunks.len() > 1);
+        assert_eq!(chunks.concat(), wav);
+        assert_eq!(wav.len() % 1920, 0);
         eprintln!(
             "audio samples {} peak {}",
             wav.len(),
@@ -278,17 +348,14 @@ fn voice_roundtrip() {
             .collect();
         let answer = std::cell::RefCell::new(String::new());
         model
-            .ask(
+            .request(
                 &proj,
-                if keyword == "蓝" {
-                    "请逐字转写录音中的中文，不要翻译。"
-                } else {
-                    "Transcribe the recording."
-                },
+                "",
                 &[],
                 &[],
                 &pcm,
                 48,
+                if keyword == "蓝" { 2 } else { 1 },
                 |piece| {
                     answer.borrow_mut().push_str(piece.unwrap_or_default());
                     true
@@ -333,6 +400,30 @@ unsafe extern "C" fn apx_omni_voice(
     callback: super::Callback,
     ctx: *mut c_void,
 ) -> i32 {
+    generate(s, w, p, text, callback, ctx, false)
+}
+
+#[no_mangle]
+unsafe extern "C" fn apx_omni_voice_stream(
+    s: *mut super::Session,
+    w: *const c_char,
+    p: *const c_char,
+    text: *const c_char,
+    callback: super::Callback,
+    ctx: *mut c_void,
+) -> i32 {
+    generate(s, w, p, text, callback, ctx, true)
+}
+
+unsafe fn generate(
+    s: *mut super::Session,
+    w: *const c_char,
+    p: *const c_char,
+    text: *const c_char,
+    callback: super::Callback,
+    ctx: *mut c_void,
+    stream: bool,
+) -> i32 {
     if p.is_null() || text.is_null() || super::apx_omni_prepare(s, w) != 0 {
         return 2;
     }
@@ -345,11 +436,25 @@ unsafe extern "C" fn apx_omni_voice(
             if !active() {
                 return Err(1);
             }
-            let pcm = model.speak(path, text, &active);
+            let mut stopped = false;
+            let pcm = model.speak(path, text, &active, |part| {
+                if !stream {
+                    return true;
+                }
+                stopped = !callback(part.as_ptr().cast(), std::mem::size_of_val(part), ctx);
+                !stopped
+            });
+            if stopped {
+                return Err(1);
+            }
             if !active() {
                 return Err(1);
             }
-            let wav = wav_bytes(&super::checked(pcm, 5)?);
+            let pcm = super::checked(pcm, 5)?;
+            if stream {
+                return Ok(());
+            }
+            let wav = wav_bytes(&pcm);
             if !callback(wav.as_ptr().cast(), wav.len(), ctx) {
                 return Err(1);
             }
@@ -359,4 +464,22 @@ unsafe extern "C" fn apx_omni_voice(
     .unwrap_or(Err(5))
     .err()
     .unwrap_or(0)
+}
+
+#[test]
+fn overlap_crosses_batch_boundaries() -> Result<()> {
+    let net = Network::new()?;
+    let frames: Vec<f32> = (0..1280 * 96)
+        .map(|i| ((i * 7 % 31) as f32 - 15.) * 0.001)
+        .collect();
+    let mut state = Synthesis::new(&net)?;
+    let full = state.overlap(&frames, true)?;
+    for split in [6, 48, 90, 96] {
+        let mut state = Synthesis::new(&net)?;
+        let mut parts = state.overlap(&frames[..1280 * split], false)?;
+        parts.extend(state.overlap(&frames[1280 * split..], true)?);
+        assert_eq!(parts.len(), 96 * 320);
+        assert!(parts == full);
+    }
+    Ok(())
 }

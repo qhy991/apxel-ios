@@ -23,7 +23,7 @@ final class Recorder {
         stop()
     }
 
-    func record(seconds: Int, onPrefix: ((Data) -> Void)? = nil) async -> URL? {
+    func record(seconds: Int, detectSpeech: Bool = false, onPrefix: ((Data) -> Void)? = nil) async -> URL? {
         guard !busy, RecordingPlan.accepts(seconds) else { return nil }
         busy = true
         cancelled = false
@@ -35,7 +35,7 @@ final class Recorder {
             return nil
         }
         guard !cancelled, !Task.isCancelled else { return nil }
-        let directory = SpeechRun.defaultDirectory()
+        let directory = detectSpeech ? FileManager.default.temporaryDirectory : SpeechRun.defaultDirectory()
         guard let name = AudioNaming.available(in: directory, source: .record),
               let plan = RecordingPlan(name: name, seconds: seconds, in: directory) else {
             failure = .system(word("Could not create a recording."))
@@ -57,6 +57,8 @@ final class Recorder {
                 AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
                 AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
             ])
+            audio.isMeteringEnabled = detectSpeech
+            var endpoint = SpeechEndpoint()
             recorder = audio
             guard audio.record(forDuration: Double(seconds)) else {
                 throw CocoaError(.fileWriteUnknown)
@@ -64,6 +66,14 @@ final class Recorder {
             recording = true
             var nextPrefix = 5.5
             while audio.isRecording {
+                if detectSpeech {
+                    audio.updateMeters()
+                    if endpoint.update(decibels: audio.averagePower(forChannel: 0)) ||
+                        (!endpoint.started && audio.currentTime >= 8) {
+                        audio.stop()
+                        break
+                    }
+                }
                 if let onPrefix, audio.currentTime >= nextPrefix {
                     nextPrefix += 5.12
                     let url = plan.url
@@ -78,6 +88,11 @@ final class Recorder {
             audio.stop()
             guard !cancelled, !Task.isCancelled else {
                 try? FileManager.default.removeItem(at: plan.url)
+                return nil
+            }
+            if detectSpeech && !endpoint.started {
+                try? FileManager.default.removeItem(at: plan.url)
+                failure = .system(word("No speech detected. Try again closer to the microphone."))
                 return nil
             }
             guard try AVAudioFile(forReading: plan.url).length > 0 else {

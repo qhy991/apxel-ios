@@ -231,3 +231,120 @@ impl Decode {
         Ok(y.into_iter().next().unwrap())
     }
 }
+
+// One activation tile feeds two independent Q4_K rows. Keep the same
+// reduction order and BF16 boundaries as two ApxInf projections.
+const PAIR: &str = r#"
+uint row = thread_position_in_grid.x / 32;
+uint lane = thread_index_in_simdgroup;
+float g[1] = {0.f}, u[1] = {0.f};
+for (uint block = lane / 16; block < 8; block += 2) {
+    uint j = lane % 16;
+    float tile[1][16], sums[1] = {0.f};
+    for (uint t = 0; t < 16; t += 4) {
+        uint i = block * 256 + j * 16 + t;
+        float4 a = float4(x[i],x[i+1],x[i+2],x[i+3]);
+        sums[0] += (a.x+a.y)+(a.z+a.w);
+        for (uint p=0; p<4; ++p) tile[0][t+p]=a[p];
+    }
+    uint offset = (row * 8 + block) * 144;
+    kq_dot<KQ_Q4K,1>(gate+offset,j,tile,sums,g);
+    kq_dot<KQ_Q4K,1>(up+offset,j,tile,sums,u);
+}
+T a=T(simd_sum(g[0])), b=T(simd_sum(u[0]));
+if (lane==0) out[row]=apxel_swiglu(a,b);
+"#;
+const ACTIVATION: &str = r#"
+template<typename S> inline S apxel_swiglu(S a,S b) {
+    auto tail=1/(1+metal::precise::exp(metal::abs(a)));
+    S sigmoid=S(a<0 ? tail : 1-tail);
+    return S(S(a*sigmoid)*b);
+}
+"#;
+pub(super) struct FeedForward {
+    pair: MetalKernel,
+    activation: MetalKernel,
+}
+impl FeedForward {
+    pub fn new(stream: &Stream) -> Result<Self> {
+        let header = format!(
+            "{}\n{}",
+            include_str!("../../../apxinf/crates/apxinf-mlx/native/kquant.h"),
+            ACTIVATION
+        );
+        Ok(Self {
+            pair: MetalKernel::new(
+                stream,
+                "apxel_omni_gate_up",
+                &["x", "gate", "up"],
+                &["out"],
+                PAIR,
+                &header,
+            )?,
+            activation: MetalKernel::new(
+                stream,
+                "apxel_omni_activation",
+                &["gate", "up"],
+                &["out"],
+                "uint i=thread_position_in_grid.x; out[i]=apxel_swiglu(gate[i],up[i]);",
+                ACTIVATION,
+            )?,
+        })
+    }
+    pub fn pair(
+        &self,
+        x: &Array,
+        gate: &apxinf_mlx::kquant::QMatrix,
+        up: &apxinf_mlx::kquant::QMatrix,
+    ) -> Result<Array> {
+        use apxinf_mlx::{kquant::KQuant, MlxDType::U8};
+        if x.shape() != [1, 2048]
+            || x.dtype() != BF16
+            || [gate, up].iter().any(|w| {
+                w.input != 2048
+                    || w.out != 7680
+                    || w.kind != KQuant::Q4K
+                    || w.bytes.dtype() != U8
+                    || w.bytes.shape() != [7680 * 8 * 144]
+            })
+        {
+            return Err(Error::Contract("invalid paired FFN shape"));
+        }
+        // SAFETY: 7680 full SIMD groups, each reading exactly eight Q4_K
+        // blocks from each validated row. Only lane zero writes its result.
+        let y = unsafe {
+            self.pair.call(
+                &[x.clone(), gate.bytes.clone(), up.bytes.clone()],
+                &[(&[1, 7680], BF16)],
+                [7680 * 32, 1, 1],
+                [128, 1, 1],
+                &[("T", TemplateArg::DType(BF16))],
+            )?
+        };
+        Ok(y.into_iter().next().unwrap())
+    }
+    pub fn activate(&self, gate: Array, up: Array) -> Result<Array> {
+        if gate.dtype() != BF16
+            || up.dtype() != BF16
+            || gate.shape() != up.shape()
+            || gate.numel() == 0
+            || gate.numel() > i32::MAX as usize
+            || gate.numel() % 256 != 0
+        {
+            return Err(Error::Contract("invalid SwiGLU shape"));
+        }
+        let shape = gate.shape().to_vec();
+        let count = gate.numel();
+        // SAFETY: exactly one lane per element in both equal-size arrays.
+        let y = unsafe {
+            self.activation.call(
+                &[gate, up],
+                &[(&shape, BF16)],
+                [count, 1, 1],
+                [256, 1, 1],
+                &[],
+            )?
+        };
+        Ok(y.into_iter().next().unwrap())
+    }
+}

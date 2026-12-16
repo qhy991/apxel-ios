@@ -119,14 +119,14 @@ impl Network {
         mut progress: AudioProgress,
     ) -> Result<A> {
         progress.advance(self, pcm, active, true)?;
-        let x = progress.finish()?;
+        progress.encode(self, active, true)?;
+        join(progress.encoded)
+    }
+    fn audio_block(&self, x: &A, cache: &mut Cache, active: &dyn Fn() -> bool) -> Result<A> {
         let x = self
-            .linear(&x, "a.pre_encode.out")?
+            .linear(x, "a.pre_encode.out")?
             .add(self.tensor("a.pre_encode.out.bias")?)?;
-        self.project(
-            &self.run(x, Tower::Audio, &mut Cache::default(), active)?,
-            false,
-        )
+        self.project(&self.run(x, Tower::Audio, cache, active)?, false)
     }
     fn downsample(&self, mut x: A) -> Result<A> {
         let n = x.shape()[2];
@@ -156,6 +156,8 @@ const CHUNK: usize = 512;
 pub(super) struct AudioProgress {
     prefix: Vec<u8>,
     pieces: Vec<A>,
+    cache: Cache,
+    encoded: Vec<A>,
 }
 impl AudioProgress {
     pub fn advance(
@@ -179,7 +181,7 @@ impl AudioProgress {
         }
         let samples = pcm.len() / 4;
         let n = 1 + samples.saturating_sub(400).div_ceil(160);
-        for start in (self.pieces.len() * CHUNK..n).step_by(CHUNK) {
+        for start in ((self.pieces.len() + self.encoded.len()) * CHUNK..n).step_by(CHUNK) {
             if !active() {
                 return Err(Error::Contract("cancelled"));
             }
@@ -206,12 +208,42 @@ impl AudioProgress {
         }
         Ok(())
     }
-    fn finish(mut self) -> Result<A> {
-        if self.pieces.len() == 1 {
-            Ok(self.pieces.pop().unwrap())
-        } else {
-            A::concat(&self.pieces.iter().collect::<Vec<_>>(), 0)
+    pub fn stage(&mut self, net: &Network, pcm: &[u8], active: &dyn Fn() -> bool) -> Result<()> {
+        self.advance(net, pcm, active, false)?;
+        self.encode(net, active, false)
+    }
+
+    fn encode(&mut self, net: &Network, active: &dyn Fn() -> bool, finish: bool) -> Result<()> {
+        if self.pieces.is_empty() {
+            return Ok(());
         }
+        if finish {
+            let mut x = join(std::mem::take(&mut self.pieces))?;
+            let count = x.shape()[0];
+            // Keep the same BF16 matmul path as a full clip for a short
+            // last chunk. Causal layers never attend to right padding.
+            if !self.encoded.is_empty() && count <= 16 {
+                x = x.pad(&[0, 0], &[64 - count, 0])?;
+            }
+            self.encoded.push(
+                net.audio_block(&x, &mut self.cache, active)?
+                    .slice_axis(0, 0, count)?,
+            );
+        } else {
+            for part in self.pieces.drain(..) {
+                let out = net.audio_block(&part, &mut self.cache, active)?;
+                out.eval()?;
+                self.encoded.push(out);
+            }
+        }
+        Ok(())
+    }
+}
+fn join(mut arrays: Vec<A>) -> Result<A> {
+    match arrays.len() {
+        0 => Err(Error::Contract("missing audio frames")),
+        1 => Ok(arrays.pop().unwrap()),
+        _ => A::concat(&arrays.iter().collect::<Vec<_>>(), 0),
     }
 }
 
@@ -238,7 +270,7 @@ mod tests {
                 assert!(!progress.pieces.is_empty());
             }
             progress.advance(&net, &pcm, &|| true, true)?;
-            let actual = progress.finish()?.to_f32_vec()?;
+            let actual = join(progress.pieces)?.to_f32_vec()?;
             assert_eq!(actual.len(), expected.len());
             let max_diff = actual
                 .iter()
@@ -246,6 +278,33 @@ mod tests {
                 .map(|(a, b)| (a - b).abs())
                 .fold(0_f32, f32::max);
             assert_eq!(max_diff, 0., "n={n}");
+            if n > 1024 {
+                let mut staged = AudioProgress::default();
+                for stop in (352000..pcm.len()).step_by(327680) {
+                    staged.stage(&net, &pcm[..stop], &|| true)?;
+                }
+                assert!(!staged.encoded.is_empty());
+                let baseline = net
+                    .audio(&pcm, &|| true, AudioProgress::default())?
+                    .to_f32_vec()?;
+                let actual = net.audio(&pcm, &|| true, staged)?.to_f32_vec()?;
+                assert_eq!(actual.len(), baseline.len());
+                let diff = actual
+                    .iter()
+                    .zip(&baseline)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0f32, f32::max);
+                eprintln!("encoded audio {n} max diff {diff}");
+                let rel = actual
+                    .iter()
+                    .zip(&baseline)
+                    .map(|(a, b)| (a - b) * (a - b))
+                    .sum::<f32>()
+                    / baseline.iter().map(|b| b * b).sum::<f32>();
+                eprintln!("relative RMS {}", rel.sqrt());
+                // Different Metal GEMM/attention tile sizes round differently in BF16.
+                assert!(diff <= 0.04 && rel.sqrt() < 0.03);
+            }
         }
         Ok(())
     }

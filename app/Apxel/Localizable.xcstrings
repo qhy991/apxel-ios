@@ -3917,17 +3917,6 @@
         }
       }
     },
-    "Live descriptions sample one frame at a time on this device. No video is saved.": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本机逐帧取样并描述画面，不保存视频。"
-          }
-        }
-      }
-    },
     "Camera": {
       "extractionState": "manual",
       "localizations": {
@@ -4045,6 +4034,204 @@
           "stringUnit": {
             "state": "translated",
             "value": "实验功能 · 试听开头最多 6 秒，支持中文和英文，内容可能有出入。"
+          }
+        }
+      }
+    },
+    "Compare successive frames": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对比前后画面"
+          }
+        }
+      }
+    },
+    "Similar frames are skipped. No video is saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面相近时会跳过分析，不保存视频。"
+          }
+        }
+      }
+    },
+    "What changed from the first image to the second? Answer in one sentence.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从第一张图到第二张图有什么变化？请用一句话回答。"
+          }
+        }
+      }
+    },
+    "Ready to talk": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备好对话了"
+          }
+        }
+      }
+    },
+    "Listening…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在听…"
+          }
+        }
+      }
+    },
+    "Thinking…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在思考…"
+          }
+        }
+      }
+    },
+    "Speaking…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回答…"
+          }
+        }
+      }
+    },
+    "Preparing to listen…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备聆听…"
+          }
+        }
+      }
+    },
+    "Start voice chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始语音对话"
+          }
+        }
+      }
+    },
+    "Send now": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即发送"
+          }
+        }
+      }
+    },
+    "Interrupt and speak": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打断并说话"
+          }
+        }
+      }
+    },
+    "Voice chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音对话"
+          }
+        }
+      }
+    },
+    "End": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束"
+          }
+        }
+      }
+    },
+    "Spoken language": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话语言"
+          }
+        }
+      }
+    },
+    "No speech detected. Try again closer to the microphone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有检测到语音，请靠近麦克风再试一次。"
+          }
+        }
+      }
+    },
+    "Voice chat paused while this iPhone cools down.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机温度较高，语音对话已暂停。"
+          }
+        }
+      }
+    },
+    "Pause to send. After each short reply the mic turns on again. Tap End to stop. Audio stays on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说完停顿一秒即发送。每次简短回复后，麦克风会再次开启。点「结束」停止对话。音频只在本机处理。"
+          }
+        }
+      }
+    },
+    "Try saying": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试试这样说"
           }
         }
       }

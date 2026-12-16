@@ -53,6 +53,12 @@ struct OmniAnswer: Sendable {
 }
 
 #if APXEL_ENGINE
+private final class VoiceChannel: Sendable {
+    let cancelled = OSAllocatedUnfairLock(initialState: false)
+    let sink: AsyncThrowingStream<Data, Error>.Continuation
+    init(_ sink: AsyncThrowingStream<Data, Error>.Continuation) { self.sink = sink }
+}
+
 /// The C callback runs synchronously inside one engine thread call. Keep incomplete UTF-8
 /// between tokens, and only publish a new full snapshot at most 20 times a second.
 private final class OmniStream: @unchecked Sendable {
@@ -186,43 +192,46 @@ final class OmniSession: @unchecked Sendable {
         #endif
     }
 
-    func voice(on engine: ApxEngine, folder: URL, text: String) async throws -> Data {
-        #if APXEL_ENGINE
-        guard let engine = engine as? ApxEngineThread,
-              let weights = ModelManifest.lfm3Omni.file(.weights),
-              let projector = ModelManifest.lfm3Omni.file(.projector) else { throw EngineError.unavailable }
-        let stream = OmniStream { _ in }
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                engine.onEngineThread { [self] in
-                    guard !stream.cancelled.withLock({ $0 }) else {
-                        continuation.resume(throwing: CancellationError())
-                        return
-                    }
-                    if pointer == nil { pointer = apx_omni_create() }
-                    let code = apx_omni_voice(pointer, folder.appendingPathComponent(weights.path).path,
-                        folder.appendingPathComponent(projector.path).path, text, { piece, size, context in
-                            guard let context else { return false }
-                            let output = Unmanaged<OmniStream>.fromOpaque(context).takeUnretainedValue()
-                            if output.cancelled.withLock({ $0 }) { return false }
-                            if let piece { output.bytes = Data(bytes: piece, count: size) }
-                            return true
-                        }, Unmanaged.passUnretained(stream).toOpaque())
-                    if code == 1 { continuation.resume(throwing: CancellationError()) }
-                    else if code == 0, stream.bytes.count > 44 { continuation.resume(returning: stream.bytes) }
-                    else { continuation.resume(throwing: EngineError.refused(word("Could not generate the voice preview."))) }
+    func voice(on engine: ApxEngine, folder: URL, text: String) -> AsyncThrowingStream<Data, Error> {
+        AsyncThrowingStream { sink in
+            #if APXEL_ENGINE
+            guard let engine = engine as? ApxEngineThread,
+                  let weights = ModelManifest.lfm3Omni.file(.weights),
+                  let projector = ModelManifest.lfm3Omni.file(.projector) else {
+                sink.finish(throwing: EngineError.unavailable)
+                return
+            }
+            let channel = VoiceChannel(sink)
+            sink.onTermination = { [weak channel] _ in channel?.cancelled.withLock { $0 = true } }
+            engine.onEngineThread { [self] in
+                guard !channel.cancelled.withLock({ $0 }) else { return }
+                if pointer == nil { pointer = apx_omni_create() }
+                let code = apx_omni_voice_stream(pointer, folder.appendingPathComponent(weights.path).path,
+                    folder.appendingPathComponent(projector.path).path, text, { piece, size, context in
+                        guard let context else { return false }
+                        let channel = Unmanaged<VoiceChannel>.fromOpaque(context).takeUnretainedValue()
+                        if channel.cancelled.withLock({ $0 }) { return false }
+                        if let piece {
+                            if case .terminated = channel.sink.yield(Data(bytes: piece, count: size)) { return false }
+                        }
+                        return true
+                    }, Unmanaged.passUnretained(channel).toOpaque())
+                switch code {
+                case 0: sink.finish()
+                case 1: sink.finish(throwing: CancellationError())
+                default: sink.finish(throwing: EngineError.refused(word("Could not generate the voice preview.")))
                 }
             }
-        } onCancel: {
-            stream.cancelled.withLock { $0 = true }
+            #else
+            sink.finish(throwing: EngineError.unavailable)
+            #endif
         }
-        #else
-        throw EngineError.unavailable
-        #endif
     }
 
+    enum SpeechLanguage: Int32 { case english = 1, chinese = 2 }
+
     func ask(on engine: ApxEngine, folder: URL, question: String, history: [[String]], photo: Data, sound: Data, limit: Int,
-             publish: @escaping @Sendable (String) -> Void) async throws -> OmniAnswer {
+             asr: SpeechLanguage? = nil, publish: @escaping @Sendable (String) -> Void) async throws -> OmniAnswer {
         #if APXEL_ENGINE
         guard let engine = engine as? ApxEngineThread else { throw EngineError.unavailable }
         let stream = OmniStream(publish)
@@ -231,7 +240,7 @@ final class OmniSession: @unchecked Sendable {
                 engine.onEngineThread { [self] in
                     continuation.resume(with: Result {
                         try run(folder: folder, question: question, history: history, photo: photo,
-                                sound: sound, limit: limit, stream: stream)
+                                sound: sound, limit: limit, asr: asr, stream: stream)
                     })
                 }
             }
@@ -245,7 +254,7 @@ final class OmniSession: @unchecked Sendable {
 
     #if APXEL_ENGINE
     private func run(folder: URL, question: String, history: [[String]], photo: Data, sound: Data,
-                     limit: Int, stream: OmniStream) throws -> OmniAnswer {
+                     limit: Int, asr: SpeechLanguage?, stream: OmniStream) throws -> OmniAnswer {
         guard !stream.cancelled.withLock({ $0 }) else { throw CancellationError() }
         let entry = ModelManifest.lfm3Omni
         guard let weights = entry.file(.weights), let projector = entry.file(.projector) else {
@@ -257,11 +266,11 @@ final class OmniSession: @unchecked Sendable {
             let context = String(decoding: try JSONEncoder().encode(Array(history.dropFirst(omitted))), as: UTF8.self)
             let code = photo.withUnsafeBytes { picture in
                 sound.withUnsafeBytes { audio in
-                    apx_omni_ask_with_history(pointer, folder.appendingPathComponent(weights.path).path,
+                    apx_omni_request(pointer, folder.appendingPathComponent(weights.path).path,
                                  folder.appendingPathComponent(projector.path).path, question, context,
                                  picture.bindMemory(to: UInt8.self).baseAddress, photo.count,
                                  audio.bindMemory(to: UInt8.self).baseAddress, sound.count,
-                                 Int32(limit), { piece, n, raw in
+                                 Int32(limit), asr?.rawValue ?? 0, { piece, n, raw in
                         guard let raw else { return false }
                         let output = Unmanaged<OmniStream>.fromOpaque(raw).takeUnretainedValue()
                         if output.cancelled.withLock({ $0 }) { return false }
@@ -295,3 +304,97 @@ final class OmniSession: @unchecked Sendable {
     }
     #endif
 }
+
+/// The audio player consumes mono Float32 buffers as they arrive. Retain
+/// the engine until the last scheduled buffer has actually reached the output.
+@MainActor @Observable
+final class OmniPlayback {
+    private var audio: AVAudioEngine?
+    private var player: AVAudioPlayerNode?
+    private var epoch = 0
+    private var pending = 0
+    private var complete = false
+    private var lastDeadline: TimeInterval = 0
+    var isPlaying: Bool { player != nil }
+
+    nonisolated static func buffer(_ bytes: Data) throws -> AVAudioPCMBuffer {
+        guard !bytes.isEmpty, bytes.count % 4 == 0, bytes.count <= 144_000 * 4,
+              let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(bytes.count / 4)),
+              let channel = buffer.floatChannelData?[0] else { throw CocoaError(.fileReadCorruptFile) }
+        buffer.frameLength = buffer.frameCapacity
+        bytes.copyBytes(to: UnsafeMutableRawBufferPointer(start: channel, count: bytes.count))
+        return buffer
+    }
+
+    func enqueue(_ bytes: Data) throws {
+        let buffer = try Self.buffer(bytes)
+        if player == nil {
+            let engine = AVAudioEngine()
+            let node = AVAudioPlayerNode()
+            engine.attach(node)
+            engine.connect(node, to: engine.mainMixerNode, format: buffer.format)
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .spokenAudio)
+            try session.setActive(true)
+            audio = engine
+            player = node
+            try engine.start()
+        }
+        guard let player else { throw EngineError.unavailable }
+        let id = epoch
+        pending += 1
+        lastDeadline = ProcessInfo.processInfo.systemUptime + 10
+        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.epoch == id else { return }
+                self.pending -= 1
+                if self.pending == 0 && self.complete { self.stop() }
+            }
+        }
+        if !player.isPlaying { player.play() }
+    }
+
+    func finish() {
+        complete = true
+        if pending == 0 { stop() }
+    }
+
+    func drain() async throws {
+        finish()
+        while isPlaying {
+            if ProcessInfo.processInfo.systemUptime > lastDeadline {
+                stop()
+                throw EngineError.refused(word("Could not start playback."))
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    func stop() {
+        epoch += 1
+        pending = 0
+        complete = false
+        guard player != nil else { return }
+        player?.stop()
+        audio?.stop()
+        player = nil
+        audio = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+#if DEBUG || OMNI_BENCH
+extension OmniMedia {
+    func resamplePreview(_ pcm: Data) throws -> Data {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let buffer = try OmniPlayback.buffer(pcm)
+        do {
+            let file = try AVAudioFile(forWriting: temp, settings: buffer.format.settings)
+            try file.write(from: buffer)
+        }
+        return try prepareAudio(temp)
+    }
+}
+#endif

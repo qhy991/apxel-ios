@@ -76,7 +76,11 @@ impl Model {
             self.media = true;
         }
         if photo.is_empty() {
-            return checked(self.recording.advance(&self.net, sound, active, false), 3);
+            let result = self.recording.stage(&self.net, sound, active);
+            if result.is_err() {
+                self.recording = media::AudioProgress::default();
+            }
+            return checked(result, 3);
         }
         if !sound.is_empty() {
             return Err(3);
@@ -107,6 +111,7 @@ impl Model {
         Ok(())
     }
 
+    #[cfg(test)]
     fn ask(
         &mut self,
         projector: &Path,
@@ -115,6 +120,20 @@ impl Model {
         photo: &[u8],
         sound: &[u8],
         limit: i32,
+        send: impl Fn(Option<&str>) -> bool,
+    ) -> Result<(), i32> {
+        self.request(projector, prompt, history, photo, sound, limit, 0, send)
+    }
+
+    fn request(
+        &mut self,
+        projector: &Path,
+        prompt: &str,
+        history: &[(String, String)],
+        photo: &[u8],
+        sound: &[u8],
+        limit: i32,
+        asr: i32,
         send: impl Fn(Option<&str>) -> bool,
     ) -> Result<(), i32> {
         let active = || send(None);
@@ -128,7 +147,23 @@ impl Model {
             return Err(4);
         }
         let has_media = !photo.is_empty() || !sound.is_empty();
-        let start = "<|startoftext|><|im_start|>user\n";
+        if asr != 0
+            && (!prompt.is_empty() || !history.is_empty() || !photo.is_empty() || sound.is_empty())
+        {
+            return Err(4);
+        }
+        let start = match asr {
+            0 => "<|startoftext|><|im_start|>user\n",
+            1 => concat!(
+                "<|startoftext|><|im_start|>system\nPerform ASR in English.",
+                "<|im_end|>\n<|im_start|>user\n"
+            ),
+            2 => concat!(
+                "<|startoftext|><|im_start|>system\nPerform ASR in Chinese.",
+                "<|im_end|>\n<|im_start|>user\n"
+            ),
+            _ => return Err(4),
+        };
         let marker = if has_media { "<|vision_end|>" } else { start };
         let suffix = encode(&format!(
             "{marker}{prompt}<|im_end|>\n<|im_start|>assistant\n<think></think>"
@@ -161,12 +196,12 @@ impl Model {
             slot.as_ref()
                 .map_or(data.is_empty(), |(old, _)| old == data)
         };
-        if !matches(&self.image, photo) || !matches(&self.audio, sound) {
+        if asr != 0 || !matches(&self.image, photo) || !matches(&self.audio, sound) {
             self.prefix = None;
         }
         let mut parts = vec![];
         let mut cache = self.prefix.clone().unwrap_or_default();
-        let capture = has_media && self.prefix.is_none();
+        let capture = asr == 0 && has_media && self.prefix.is_none();
         if self.prefix.is_none() {
             let mut before = start;
             for (is_image, data) in [(true, photo), (false, sound)] {
@@ -187,7 +222,29 @@ impl Model {
                     5,
                 )?);
                 if !matches(slot, data) {
-                    let encoded = if is_image {
+                    const FRAME: usize = 256 * 256 * 4;
+                    let encoded = if is_image && data.len() == FRAME * 2 {
+                        // One previous and one current camera frame. The last
+                        // projection is reusable only for identical RGBA bytes.
+                        let (previous, now) = data.split_at(FRAME);
+                        let first = match slot.as_ref() {
+                            Some((old, x))
+                                if (old.len() == FRAME || old.len() == FRAME * 2)
+                                    && old.ends_with(previous) =>
+                            {
+                                let n = x.shape()[0];
+                                checked(x.slice_axis(0, n - 64, n), 3)?
+                            }
+                            _ => checked(net.image(previous, &active), 3)?,
+                        };
+                        if !active() {
+                            return Err(1);
+                        }
+                        let separator =
+                            checked(net.embed(&encode("<|vision_end|><|vision_start|>")?), 5)?;
+                        let second = checked(net.image(now, &active), 3)?;
+                        Array::concat(&[&first, &separator, &second], 0)
+                    } else if is_image {
                         net.image(data, &active)
                     } else {
                         net.audio(data, &active, std::mem::take(&mut self.recording))
@@ -352,6 +409,27 @@ unsafe extern "C" fn apx_omni_ask_with_history(
     callback: Callback,
     ctx: *mut c_void,
 ) -> i32 {
+    apx_omni_request(
+        s, w, p, q, history, rgba, n, pcm, m, limit, 0, callback, ctx,
+    )
+}
+
+#[no_mangle]
+unsafe extern "C" fn apx_omni_request(
+    s: *mut Session,
+    w: *const c_char,
+    p: *const c_char,
+    q: *const c_char,
+    history: *const c_char,
+    rgba: *const u8,
+    n: usize,
+    pcm: *const u8,
+    m: usize,
+    limit: i32,
+    asr: i32,
+    callback: Callback,
+    ctx: *mut c_void,
+) -> i32 {
     if s.is_null() || w.is_null() || p.is_null() || q.is_null() {
         return 2;
     }
@@ -382,13 +460,14 @@ unsafe extern "C" fn apx_omni_ask_with_history(
         } else {
             std::slice::from_raw_parts(pcm, m)
         };
-        session.0.as_mut().unwrap().ask(
+        session.0.as_mut().unwrap().request(
             Path::new(CStr::from_ptr(p).to_str().map_err(|_| 2)?),
             CStr::from_ptr(q).to_str().map_err(|_| 4)?,
             &history,
             photo,
             sound,
             limit,
+            asr,
             |piece| match piece {
                 None => callback(std::ptr::null(), 0, ctx),
                 Some(text) => callback(text.as_ptr().cast(), text.len(), ctx),
@@ -496,5 +575,36 @@ mod tests {
             Err(1)
         );
         assert_eq!(first, infer(&mut model, &red));
+    }
+}
+
+#[test]
+#[ignore = "requires verified GGUF weights and Apple GPU"]
+fn frame_order_and_reuse() {
+    let dir = std::path::PathBuf::from(std::env::var_os("APX_OMNI_DIR").unwrap());
+    let mut model = Model::open(&dir.join("LFM3-Omni-2B-Q4_K_M.gguf")).unwrap();
+    let proj = dir.join("mmproj-LFM3-Omni-2B-Q4_K_M.gguf");
+    let red = [255, 0, 0, 255].repeat(256 * 256);
+    let blue = [0, 0, 255, 255].repeat(256 * 256);
+    for (a, b, x, y) in [(&red, &blue, "red", "blue"), (&blue, &red, "blue", "red")] {
+        let frames = [a.as_slice(), b.as_slice()].concat();
+        let answer = std::cell::RefCell::new(String::new());
+        model
+            .ask(
+                &proj,
+                "Name the two colors in order, first image then second image.",
+                &[],
+                &frames,
+                &[],
+                32,
+                |piece| {
+                    answer.borrow_mut().push_str(piece.unwrap_or_default());
+                    true
+                },
+            )
+            .unwrap();
+        let text = answer.into_inner().to_lowercase();
+        eprintln!("pair {text}");
+        assert!(text.find(x).unwrap() < text.find(y).unwrap());
     }
 }
