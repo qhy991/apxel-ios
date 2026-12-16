@@ -33,6 +33,7 @@ struct DeployView: View {
                         }
                     })) {
                         Text("Chat").tag(ModelEntry.Purpose.chat)
+                        Text(verbatim: "Omni").tag(ModelEntry.Purpose.omni)
                         Text("Speak").tag(ModelEntry.Purpose.speech)
                         Text("Transcribe").tag(ModelEntry.Purpose.transcription)
                         Text("Classify").tag(ModelEntry.Purpose.classification)
@@ -40,6 +41,14 @@ struct DeployView: View {
                     .pickerStyle(.segmented)
                     .disabled(model.busy || picking)
                     summary
+                    if model.entry.purpose == .omni {
+                        Panel("One model, three inputs") {
+                            Label("Ask about a photo or a short recording, or type a question. Omni replies in text.", systemImage: "photo.on.rectangle")
+                                .font(.subheadline)
+                            Text("Q4_K_M · 384 × 384 · Up to 30 seconds of audio")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     if model.entry == ModelManifest.clef {
                         Label("Experimental. Requires more than 6 GB of available app memory.", systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -195,6 +204,7 @@ struct DeployView: View {
 
     private var icon: String {
         switch model.entry.purpose {
+        case .omni: "waveform.and.magnifyingglass"
         case .chat: "bubble.left.and.bubble.right.fill"
         case .speech: "waveform"
         case .transcription: "text.bubble.fill"
@@ -234,6 +244,7 @@ struct DeployView: View {
                 Button(action: useModel) {
                     HStack {
                         switch model.entry.purpose {
+                        case .omni: Text("Open Omni")
                         case .chat: Text("Start chat")
                         case .speech: Text("Open speech synthesis")
                         case .transcription: Text("Open transcription")
@@ -249,7 +260,7 @@ struct DeployView: View {
                     .background(.white, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled([.chat, .classification].contains(model.entry.purpose) && active?.busy == true)
+                .disabled([.chat, .classification, .omni].contains(model.entry.purpose) && active?.busy == true)
             } else if model.downloading || model.partialBytes > 0 {
                 let bytes = transferred
                 ProgressView(value: Double(bytes), total: Double(model.entry.totalBytes)).tint(.white)

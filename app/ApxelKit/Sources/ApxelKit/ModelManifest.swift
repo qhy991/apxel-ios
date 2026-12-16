@@ -5,7 +5,7 @@ public struct ModelFile: Sendable, Hashable, Identifiable {
     /// The part the file plays. A chat model is made of the first three; the
     /// rest label what a speech model's loader reads.
     public enum Role: String, Sendable, Hashable {
-        case weights, tokenizer, chatTemplate, config, speechTokenizer
+        case weights, tokenizer, chatTemplate, config, speechTokenizer, projector
     }
 
     public let role: Role
@@ -46,7 +46,7 @@ public struct ModelEntry: Sendable, Hashable, Identifiable {
     /// speech model speaks one sentence at a time and is never opened; a
     /// transcription model reads one WAV at a time and is never opened either.
     public enum Purpose: String, Sendable, Hashable {
-        case chat, speech, transcription, classification
+        case chat, speech, transcription, classification, omni
     }
 
     public let id: String
@@ -148,7 +148,7 @@ public enum ModelManifest {
         ])
 
     public static let all: [ModelEntry] = [
-        miniCPM5_15B, qwen3_06B, lfm3Q4, lfm3, miniCPM5_2B, qwen3TTS, whisperLargeV3Turbo, d3, clef,
+        miniCPM5_15B, qwen3_06B, lfm3Q4, lfm3, miniCPM5_2B, qwen3TTS, whisperLargeV3Turbo, d3, clef, lfm3Omni,
     ]
 
     public static func entry(id: String) -> ModelEntry? {

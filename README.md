@@ -1,8 +1,24 @@
-# Apxel for iOS
+<p align="center">
+  <img src="app/Assets.xcassets/ApxelMark.imageset/Apxel.png" width="108" alt="Apxel">
+</p>
+<h1 align="center">Apxel</h1>
+<p align="center"><strong>Ask your iPhone about a photo and a recording in the same question.</strong></p>
+<p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="#build-and-install-on-iphone">Build for iPhone</a> · <a href="#pick-a-model">10 models</a> · <a href="LICENSE">Apache-2.0</a></p>
+<p align="center">
+  <img src="docs/catalog-en.png" width="258" alt="Apxel · LFM3-Omni-2B">
+  &nbsp;&nbsp;
+  <img src="docs/omni-en.png" width="258" alt="Apxel · Omni">
+</p>
 
-[简体中文](README.zh-CN.md) · [Apache-2.0](LICENSE)
+Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once and use it offline. Alongside multimodal questions, you can chat, synthesize speech, transcribe recordings and classify text. The screenshots above show the simulator UI.
 
-Run chat, speech synthesis, transcription and text classification on an iPhone. Apxel uses SwiftUI, a Swift package for model management, and a Rust bridge to [ApxInf Metal](https://github.com/qhy991/apxinf-metal) and [MLX](https://github.com/ml-explore/mlx). Inference runs locally. Download a model once or import its files from a computer.
+## Try Omni
+
+1. On a physical iPhone, choose **Deploy → Omni → Download model**. The three files total 1.41 GB. ModelScope is the default. You can switch to Hugging Face before downloading or after pausing.
+2. Tap **Open Omni → Explore the Apxel logo**, then send the suggested question. This example uses the bundled icon, so you can try it without opening your photo library.
+3. Choose a photo and record or import up to 30 seconds of audio. Try asking *Which part of the photo does the speaker describe?* Keep the attachments to ask another question. Every answer starts with a fresh text context.
+
+**Scope** · LFM3-Omni-2B accepts one image, mono audio and text together. The app fits images into a 384 × 384 frame and returns up to 192 text tokens. Video and generated audio are outside this mode. Use the separate Speech tab for text-to-speech. The native Omni path has been exercised on Apple silicon macOS. The iOS build is signed and the simulator covers import and UI. Physical-device Omni performance still needs validation.
 
 ## Try the UI on a Mac
 
@@ -44,6 +60,7 @@ Open **Deploy**, choose a task and select a model. Tap **Download model**. The d
 
 | Task | Model and upstream terms | Download |
 | --- | --- | ---: |
+| **Omni** | [LFM3 Omni 2B Q4_K_M](https://modelscope.cn/models/LiquidAI/LFM3-Omni-2B-GGUF) · [tokenizer](https://modelscope.cn/models/LiquidAI/LFM3-Omni-2B-MLX-4bit) | **1.41 GB** |
 | Chat | [Qwen3 0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) · recommended first run | 1.52 GB |
 | Chat | [LFM3 1.7B MLX 4-bit](https://huggingface.co/LiquidAI/LFM3-1.7B-MLX-4bit) | 0.99 GB |
 | Chat | [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B) | 3.48 GB |
@@ -62,6 +79,12 @@ Each provider has its own pinned revisions. Both providers use the same file siz
 
 Models, recordings and exported files can be accessed through the app’s Documents folder. Keep private data out of issue reports. Review the terms of each model before use or redistribution. The Apache license covers the app source. This repository ships no weights.
 
+## How Omni runs
+
+Swift prepares the photo and 16 kHz audio locally. [OmniSession](app/Apxel/OmniSession.swift) sends them to the [Rust bridge](engine/apxrun/src/omni) on the same engine thread used for chat. The bridge reads GGUF through [ApxInf Metal](https://github.com/qhy991/apxinf-metal), maps quantized matrices and uses its Q4_K and Q6_K kernels with [MLX](https://github.com/ml-explore/mlx). It opens the projector on the first media request.
+
+The pinned engine already includes the causal depthwise convolution and half-split RoPE shader bodies shared with [MetalInfer](https://github.com/qhy991/metalinfer). No extra checkout is required. A session keeps at most one image and one audio projection for follow-up questions, and releases them when the sheet closes.
+
 ## Development
 
 - [ModelManifest.swift](app/ApxelKit/Sources/ApxelKit/ModelManifest.swift) and [OnlineCatalog.swift](app/ApxelKit/Sources/ApxelKit/OnlineCatalog.swift) define supported files, pinned revisions and digests. A new architecture also needs engine support.
@@ -69,5 +92,6 @@ Models, recordings and exported files can be accessed through the app’s Docume
 - [apxrun.h](engine/apxrun/include/apxrun.h) defines the C boundary. Keep Metal work on the engine thread.
 - Run the offline suite with `swift test --package-path app/ApxelKit`. Run `APXEL_LIVE_DOWNLOAD=1 swift test --package-path app/ApxelKit --filter CatalogTests` to test ModelScope resume and switching from Hugging Face with Qwen files (about 11 MB).
 - For a signed device with Qwen3 installed, launch with `--model qwen3-0.6b --tab Chat --smoke-chat` for a short fixed prompt. A launch with `--model qwen3-0.6b --download` starts that catalog download with cellular disabled.
+- For a Debug build with Omni installed, launch with `--model lfm3-omni-2b-q4-k-m --omni --smoke-omni` to ask about the icon. Add `--smoke-omni-audio` to include your own short `Documents/omni-sample.wav`. These switches do not activate the microphone.
 
 Contributions are welcome. Include a reproducible case, the model ID, the OS and hardware family and relevant test results. Remove personal identifiers, prompts, recordings and signing data.

@@ -37,6 +37,15 @@ public extension ModelEntry {
     func repository(for role: ModelFile.Role = .weights,
                     provider: DownloadProvider = .modelScope) -> ModelRepository? {
         switch id {
+        case ModelManifest.lfm3Omni.id:
+            if role == .tokenizer {
+                return ModelRepository("LiquidAI/LFM3-Omni-2B-MLX-4bit", provider: provider,
+                    modelScope: "948aeb40051b22eba8d76e5975a047e95100fd96",
+                    huggingFace: "8f44df46721a4bb3e082193ba8d3e78ec4f026dd")
+            }
+            return ModelRepository("LiquidAI/LFM3-Omni-2B-GGUF", provider: provider,
+                modelScope: "c70b40d1504cf2bcc02f1b17baa196d04471b1e3",
+                huggingFace: "d508b88f08a5b4286f2d2805a6a8d69a0ff44c72")
         case ModelManifest.qwen3_06B.id:
             return ModelRepository("Qwen/Qwen3-0.6B", provider: provider,
                 modelScope: "09b42cad3d112e832108974449ccb5e8e0f5b5d1",
@@ -84,6 +93,18 @@ public extension ModelEntry {
 }
 
 public extension ModelManifest {
+    static let lfm3Omni = ModelEntry(
+        id: "lfm3-omni-2b-q4-k-m", displayName: "LFM3-Omni-2B", purpose: .omni,
+        files: [
+            ModelFile(role: .weights, path: "LFM3-Omni-2B-Q4_K_M.gguf", bytes: 1_099_630_080,
+                      sha256: "9f8d30e9d4fd7a9349d586e077988229b3ca0a0e4ad730897563d1eccc9893e2"),
+            ModelFile(role: .projector, path: "mmproj-LFM3-Omni-2B-Q4_K_M.gguf", bytes: 291_586_720,
+                      sha256: "0a746c0794782a16d4456b230c2a0b5888a2d94a6677211edbed7d7a4177a39a"),
+            ModelFile(role: .tokenizer, path: "tokenizer.json", bytes: 17_908_634,
+                      sha256: "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"),
+        ])
+
+
     static let qwen3_06B = ModelEntry(
         id: "qwen3-0.6b", displayName: "Qwen3-0.6B", purpose: .chat,
         files: [

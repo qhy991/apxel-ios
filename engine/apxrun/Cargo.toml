@@ -19,7 +19,7 @@ apxinf-tokenizer = { path = "../apxinf/crates/apxinf-tokenizer" }
 # Chat template options are a serde_json map, which apxinf-tokenizer already
 # depends on; naming it here is what makes the type reachable.
 serde_json = "1.0.156"
-# Device micro-benchmarks only: the K-quant kernels and the file mapping are called directly.
+# Omni and the device benchmarks call ApxInf K-quant kernels and file mapping directly.
 apxinf-mlx = { path = "../apxinf/crates/apxinf-mlx", features = ["native"] }
 apxinf-loader = { path = "../apxinf/crates/apxinf-loader" }
 # Redirecting file descriptor 2 while the loader prints its mapping line.

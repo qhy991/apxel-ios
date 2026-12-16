@@ -1,8 +1,24 @@
-# Apxel iOS 版
+<p align="center">
+  <img src="app/Assets.xcassets/ApxelMark.imageset/Apxel.png" width="108" alt="Apxel">
+</p>
+<h1 align="center">Apxel</h1>
+<p align="center"><strong>在 iPhone 上，把照片、录音和问题一起交给本地模型。</strong></p>
+<p align="center"><a href="README.md">English</a> · <a href="#安装到自己的-iphone">真机构建</a> · <a href="#模型清单">10 个模型</a> · <a href="LICENSE">Apache-2.0</a></p>
+<p align="center">
+  <img src="docs/catalog-zh-Hans.png" width="258" alt="Apxel · LFM3-Omni-2B">
+  &nbsp;&nbsp;
+  <img src="docs/omni-zh-Hans.png" width="258" alt="Apxel · Omni">
+</p>
 
-[English](README.md) · [Apache-2.0](LICENSE)
+Apxel 是一款用 SwiftUI 开发的本地推理应用，支持 iOS 17.4 及以上版本。按需下载模型后，可以离线进行多模态问答、对话、语音合成、转写和文本分类。上图来自模拟器。
 
-在 iPhone 上本地完成对话、语音合成、语音转写和文本分类。App 使用 SwiftUI，模型管理逻辑放在 ApxelKit 中，通过 Rust 桥接 ApxInf Metal 和 MLX。模型按需下载，安装后可离线推理。
+## 第一次使用 Omni
+
+1. 在 iPhone 的「部署」页选择 **Omni → 下载模型**。三份文件共 1.41 GB，默认使用魔搭 ModelScope，也可以切换到 Hugging Face。
+2. 点击「打开 Omni」，选择「让 Omni 看看 Apxel 的图标」，然后发送预填的问题。示例使用内置图标，无需打开相册。
+3. 选择照片，再录制或导入一段最长 30 秒的音频。试着问「录音里说的是照片中的哪个部分？」保留附件可以继续提问，每次推理都使用独立的文字上下文。
+
+**当前范围** · LFM3-Omni-2B 可同时处理一张照片、一段音频和文字。应用保留图片比例，将其缩放到 384 × 384 的画布中，每次最多生成 192 个文本 token。暂不支持视频和 Omni 语音输出，朗读请使用单独的语音合成功能。原生 Omni 推理已在 Apple 芯片 Mac 上验证，iOS 已完成签名构建，模拟器已验证导入和界面，真机推理性能仍待验证。
 
 ## 在模拟器上预览
 
@@ -38,12 +54,35 @@ xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID"
 
 ## 下载和使用模型
 
-1. 在「部署」选择对话、语音、转写或分类。首次对话推荐 Qwen3 0.6B，约 1.52 GB。分类推荐 d3-lite，约 1.73 GB。[完整清单及上游许可](README.md#pick-a-model)列出了九个选项。
+1. 在「部署」选择Omni、对话、语音、转写或分类。首次对话推荐 Qwen3 0.6B，约 1.52 GB。分类推荐 d3-lite，约 1.73 GB。
 2. 点「下载模型」，默认从 **ModelScope（魔搭）** 下载。可在「下载源」中切换到 Hugging Face，App 会记住你的选择。查看模型说明和许可协议后确认下载。默认关闭蜂窝数据。请保持 App 在前台。暂停或重启后可继续下载，服务器不支持续传时会重新下载当前文件。
 3. App 逐个检查文件大小和 SHA-256，全部通过后再安装到 Documents/Models。下载校验不通过时会清理暂存文件。也可以展开「其他导入方式」，选择本地文件夹或使用可信的局域网地址。文件名、目录层级和摘要必须匹配清单。断点续传适用于内置下载源。
 4. 对话模型安装后点「开始对话」。切换已打开的模型会在确认后清空当前对话。分类支持自定义 2 至 8 个标签，每行一个。部署页可删除未完成的下载或已安装的本地模型。
 
 下载体积和运行时内存占用不同。大模型能否运行取决于设备和 iOS 分配给 App 的可用内存。Clef Flash 4-bit 属于实验功能，本次只在 Mac 上验证了推理。固定参考性能测试仅用于 MiniCPM5 15B。
+
+## 模型清单
+
+| 用途 | 模型和上游条款 | 下载量 |
+| --- | --- | ---: |
+| **Omni** | [LFM3 Omni 2B Q4_K_M](https://modelscope.cn/models/LiquidAI/LFM3-Omni-2B-GGUF) · [分词器](https://modelscope.cn/models/LiquidAI/LFM3-Omni-2B-MLX-4bit) | **1.41 GB** |
+| 对话 | [Qwen3 0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) · 首次体验推荐 | 1.52 GB |
+| 对话 | [LFM3 1.7B MLX 4-bit](https://huggingface.co/LiquidAI/LFM3-1.7B-MLX-4bit) | 0.99 GB |
+| 对话 | [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B) | 3.48 GB |
+| 对话 | [MiniCPM5 2B](https://huggingface.co/openbmb/MiniCPM5-2B) | 5.04 GB |
+| 对话 | [MiniCPM5 15B Q3](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-Q3_gud-LCO-GGUF) · [分词器和模板](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B) | 6.83 GB |
+| 语音合成 | [Qwen3 TTS 1.7B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) | 4.52 GB |
+| 转写 | [Whisper Large v3 Turbo 4-bit](https://huggingface.co/mlx-community/whisper-large-v3-turbo-4bit) | 0.46 GB |
+| 分类 | [d3-lite](https://huggingface.co/vllm-sr/d3-lite) | 1.73 GB |
+| 分类 | [Clef Flash 4-bit](https://huggingface.co/mlx-community/clef-flash-4bit) · 实验性 | 6.21 GB |
+
+## Omni 推理实现
+
+Swift 在本地准备照片和 16 kHz 单声道音频。[OmniSession](app/Apxel/OmniSession.swift) 使用对话模型共用的引擎线程调用 [Rust 桥接层](engine/apxrun/src/omni)。[ApxInf Metal](https://github.com/qhy991/apxinf-metal) 负责 GGUF 读取、权重映射和 Q4_K、Q6_K 计算。首次使用附件时才加载多模态投影文件。
+
+固定版本的 ApxInf 已有与 [MetalInfer](https://github.com/qhy991/metalinfer) 共用的因果深度卷积和半维配对 RoPE 着色器，构建时无需额外拉取算子仓库。应用分别保留最近一张图片和一段音频的编码结果，关闭 Omni 页面时释放。
+
+在真机 Debug 版中，安装模型后使用启动参数 `--model lfm3-omni-2b-q4-k-m --omni --smoke-omni` 可以自动询问图标内容。准备好自己的 `Documents/omni-sample.wav` 后再加上 `--smoke-omni-audio` 就能验证图音联合输入。测试不会启动麦克风。
 
 ## 开发与隐私
 

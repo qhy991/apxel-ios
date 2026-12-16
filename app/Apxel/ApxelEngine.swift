@@ -86,7 +86,7 @@ final class ApxEngineThread: NSObject, ApxEngine, @unchecked Sendable {
 
     /// Schedules `body` on the engine thread and returns at once. The thread
     /// runs the jobs it is given one after another, in the order they came.
-    private func onEngineThread(_ body: @escaping @Sendable () -> Void) {
+    func onEngineThread(_ body: @escaping @Sendable () -> Void) {
         ensureThread()
         perform(#selector(perform(job:)), on: thread!, with: Job(work: body), waitUntilDone: false)
     }

@@ -39,7 +39,7 @@ struct DeploymentTests {
         #expect(entry.files.last?.sha256 == "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258")
         // Two files sit in a folder; nothing else does.
         #expect(entry.files.filter { $0.path.contains("/") }.count == 2)
-        #expect(ModelManifest.all.count == 9)
+        #expect(ModelManifest.all.count == 10)
         #expect(ModelManifest.defaultEntry(for: .speech)?.id == entry.id)
         #expect(ModelManifest.defaultEntry(for: .chat)?.id == ModelManifest.miniCPM5_15B.id)
     }

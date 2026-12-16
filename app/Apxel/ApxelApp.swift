@@ -52,7 +52,8 @@ struct RootView: View {
     /// model of that kind.
     @State private var chats: [ApxelModel] = []
     @State private var classifiers: [ApxelModel] = []
-    @State private var classifying = false
+    @State private var omni: ApxelModel?
+    @State private var presentingTool = false
     @State private var activeID = ""
     @State private var confirmSwitch = false
 
@@ -61,7 +62,7 @@ struct RootView: View {
     }
 
     private var models: [ApxelModel] {
-        chats + classifiers + [speech, transcription].compactMap { $0 }
+        chats + classifiers + [speech, transcription, omni].compactMap { $0 }
     }
 
     private func activate(_ next: ApxelModel) {
@@ -120,6 +121,7 @@ struct RootView: View {
             _classifiers = State(initialValue: ModelManifest.all.filter { $0.purpose == .classification }.map {
                 ApxelModel(engine: engine, store: store, entry: $0)
             })
+            _omni = State(initialValue: ApxelModel(engine: engine, store: store, entry: ModelManifest.lfm3Omni))
             _speech = State(initialValue: ModelManifest.defaultEntry(for: .speech).map {
                 ApxelModel(engine: makeEngine(), store: store, entry: $0)
             })
@@ -188,12 +190,12 @@ struct RootView: View {
                         } else {
                             activate(deployed)
                         }
-                    case .classification:
+                    case .classification, .omni:
                         if chat?.messages.isEmpty == false {
                             confirmSwitch = true
                         } else if chat?.busy != true {
                             chat?.closeModel()
-                            classifying = true
+                            presentingTool = true
                         }
                     case .speech: screen = .speak
                     case .transcription: screen = .transcribe
@@ -236,17 +238,21 @@ struct RootView: View {
             .confirmationDialog("Switching models clears the current conversation.", isPresented: $confirmSwitch,
                                 titleVisibility: .visible) {
                 Button("Switch model", role: .destructive) {
-                    if deployed.entry.purpose == .classification {
+                    if [.classification, .omni].contains(deployed.entry.purpose) {
                         chat?.closeModel()
-                        classifying = true
+                        presentingTool = true
                     } else {
                         activate(deployed)
                     }
                 }
                 Button("Cancel", role: .cancel) {}
             }
-            .sheet(isPresented: $classifying) {
-                ClassificationView(model: deployed)
+            .sheet(isPresented: $presentingTool) {
+                if deployed.entry.purpose == .omni {
+                    OmniView(model: deployed)
+                } else {
+                    ClassificationView(model: deployed)
+                }
             }
             .sheet(isPresented: $aboutPresented) {
                 AboutView(model: deployed).presentationDragIndicator(.visible)
@@ -272,6 +278,11 @@ struct RootView: View {
                    let requested = Screen(rawValue: CommandLine.arguments[index + 1]),
                    isBuilt(requested) {
                     if requested == .about && aboutInToolbar { aboutPresented = true } else { screen = requested }
+                }
+                if CommandLine.arguments.contains("--omni"), let omni, omni.isPlaced {
+                    deploying = omni.entry.id
+                    screen = .deploy
+                    presentingTool = true
                 }
                 if let reason = selection.reason {
                     deployed.reportFailure(reason)

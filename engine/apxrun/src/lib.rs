@@ -8,6 +8,7 @@ mod build_info;
 mod capture;
 mod chat;
 mod decision;
+mod omni;
 mod tts;
 
 use std::ffi::{c_char, c_int, CStr};

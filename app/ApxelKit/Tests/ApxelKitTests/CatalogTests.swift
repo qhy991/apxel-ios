@@ -128,3 +128,20 @@ struct CatalogTests {
         #expect(result.state.isPlaced && store.isPlaced(entry))
     }
 }
+
+extension CatalogTests {
+    @Test func omniDownloadsVerifiedProjectorAndTokenizer() throws {
+        let model = try #require(ModelManifest.defaultEntry(for: .omni))
+        #expect(model.chat == nil)
+        #expect(model.totalBytes == 1_409_125_434)
+        #expect(model.files.map(\.role) == [.weights, .projector, .tokenizer])
+        for provider in DownloadProvider.allCases {
+            let project = try #require(model.repository(for: .projector, provider: provider))
+            let tokenizer = try #require(model.repository(for: .tokenizer, provider: provider))
+            #expect(project.name == "LiquidAI/LFM3-Omni-2B-GGUF")
+            #expect(tokenizer.name == "LiquidAI/LFM3-Omni-2B-MLX-4bit")
+            #expect(project.revision == model.repository(provider: provider)?.revision)
+            #expect(project.revision != tokenizer.revision)
+        }
+    }
+}

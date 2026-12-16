@@ -3,3 +3,4 @@
 // included in simulator builds too, where no engine library is linked.
 #pragma once
 #include "apxrun.h"
+#include "omni.h"

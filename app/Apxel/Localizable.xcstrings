@@ -397,6 +397,17 @@
         }
       }
     },
+    "Answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答"
+          }
+        }
+      }
+    },
     "App": {
       "extractionState": "manual",
       "localizations": {
@@ -430,6 +441,39 @@
         }
       }
     },
+    "Ask Omni": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问问 Omni"
+          }
+        }
+      }
+    },
+    "Ask a question or describe a task": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入问题，或描述想让模型完成的任务"
+          }
+        }
+      }
+    },
+    "Ask about a photo or a short recording, or type a question. Omni replies in text.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择照片或录音，也可以直接输入问题。Omni 会用文字回答。"
+          }
+        }
+      }
+    },
     "Ask the model anything.": {
       "extractionState": "manual",
       "localizations": {
@@ -437,6 +481,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "向模型提问。"
+          }
+        }
+      }
+    },
+    "Ask with text, photos and sound. Inference runs on your iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用文字、照片和声音提问。推理在这台 iPhone 上完成。"
+          }
+        }
+      }
+    },
+    "Audio file": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频文件"
           }
         }
       }
@@ -547,6 +613,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 iPhone 上离线对话、合成语音、转写音频和分类文本。"
+          }
+        }
+      }
+    },
+    "Choose an audio clip up to 30 seconds long.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择不超过 30 秒的音频。"
           }
         }
       }
@@ -683,6 +760,28 @@
         }
       }
     },
+    "Describe the attached content.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请描述附件内容。"
+          }
+        }
+      }
+    },
+    "Describe the photo in one sentence.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用一句话描述这张照片。"
+          }
+        }
+      }
+    },
     "Device state": {
       "extractionState": "manual",
       "localizations": {
@@ -782,6 +881,17 @@
         }
       }
     },
+    "Each question starts fresh. Add a photo, a recording or both. Audio can be up to 30 seconds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次提问相互独立。可以同时添加一张照片和一段最长 30 秒的音频。"
+          }
+        }
+      }
+    },
     "Edit question": {
       "extractionState": "manual",
       "localizations": {
@@ -848,6 +958,17 @@
         }
       }
     },
+    "Explore the Apxel logo": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 Omni 看看 Apxel 的图标"
+          }
+        }
+      }
+    },
     "Files": {
       "extractionState": "manual",
       "localizations": {
@@ -855,6 +976,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件"
+          }
+        }
+      }
+    },
+    "First token": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首字用时"
           }
         }
       }
@@ -910,6 +1042,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "帮我规划一次周末旅行"
+          }
+        }
+      }
+    },
+    "How does the recording relate to the photo?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音和照片有什么联系？"
           }
         }
       }
@@ -1266,6 +1409,28 @@
         }
       }
     },
+    "Omni could not generate an answer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omni 未能生成回答。"
+          }
+        }
+      }
+    },
+    "Omni could not load. Check the model files and available memory.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omni 加载失败，请检查模型文件和可用内存。"
+          }
+        }
+      }
+    },
     "On device": {
       "extractionState": "manual",
       "localizations": {
@@ -1332,6 +1497,17 @@
         }
       }
     },
+    "One model, three inputs": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个模型，三种输入"
+          }
+        }
+      }
+    },
     "One sentence, one voice, one 16-bit PCM WAV file at 24 kHz mono.": {
       "extractionState": "manual",
       "localizations": {
@@ -1350,6 +1526,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "一句话、一个音色、一个种子。一次运行写出 24 kHz 单声道、16 位 PCM 的 WAV，在手机上约 13 秒，其中大部分是装载权重。"
+          }
+        }
+      }
+    },
+    "Open Omni": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Omni"
           }
         }
       }
@@ -1442,6 +1629,17 @@
         }
       }
     },
+    "Photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片"
+          }
+        }
+      }
+    },
     "Placed": {
       "extractionState": "manual",
       "localizations": {
@@ -1508,6 +1706,28 @@
         }
       }
     },
+    "Processing on device…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在本机处理…"
+          }
+        }
+      }
+    },
+    "Q4_K_M · 384 × 384 · Up to 30 seconds of audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Q4_K_M · 384 × 384 · 最长 30 秒音频"
+          }
+        }
+      }
+    },
     "Re-roll": {
       "extractionState": "manual",
       "localizations": {
@@ -1552,6 +1772,28 @@
         }
       }
     },
+    "Record audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音"
+          }
+        }
+      }
+    },
+    "Remove audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除音频"
+          }
+        }
+      }
+    },
     "Remove download": {
       "extractionState": "manual",
       "localizations": {
@@ -1570,6 +1812,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除本地模型"
+          }
+        }
+      }
+    },
+    "Remove photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除照片"
           }
         }
       }
@@ -1706,6 +1959,17 @@
         }
       }
     },
+    "Shorten the question or audio, and remove special model tokens.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请缩短问题或音频，并移除模型专用标记。"
+          }
+        }
+      }
+    },
     "Source code on GitHub": {
       "extractionState": "manual",
       "localizations": {
@@ -1816,6 +2080,28 @@
         }
       }
     },
+    "Stop recording": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止录音"
+          }
+        }
+      }
+    },
+    "Stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止"
+          }
+        }
+      }
+    },
     "Stopping…": {
       "extractionState": "manual",
       "localizations": {
@@ -1823,6 +2109,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在停止…"
+          }
+        }
+      }
+    },
+    "Suggest three ideas for a weekend outdoors.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐三种适合周末的户外活动。"
           }
         }
       }
@@ -1878,6 +2175,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "待分类文本"
+          }
+        }
+      }
+    },
+    "Text, photos and sound on this iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在本机理解文字、照片和声音"
           }
         }
       }
@@ -2179,6 +2487,28 @@
         }
       }
     },
+    "Transcribe this recording.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请把这段录音转写成文字。"
+          }
+        }
+      }
+    },
+    "Try a question": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试试这样问"
+          }
+        }
+      }
+    },
     "Try an example": {
       "extractionState": "manual",
       "localizations": {
@@ -2186,6 +2516,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "试用示例"
+          }
+        }
+      }
+    },
+    "Unable to process the attachment. Try a different photo or audio clip.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法处理附件，请尝试其他图片或音频。"
           }
         }
       }
@@ -2241,6 +2582,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "波形"
+          }
+        }
+      }
+    },
+    "What letter and colors do you see in this logo?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个图标里有什么字母？用了哪些颜色？"
           }
         }
       }

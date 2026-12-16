@@ -19,12 +19,17 @@ struct AboutView: View {
                 VStack(spacing: 12) {
                     Panel {
                         VStack(spacing: 14) {
-                            Image(systemName: "bubble.left.and.bubble.right.fill")
-                                .font(.system(size: 56))
-                                .foregroundStyle(Color.apxel)
+                            Image("ApxelMark")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 88, height: 88)
+                                .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
                                 .accessibilityHidden(true)
-                            Text("Chat, speech, transcription and classification on your iPhone.")
-                                .font(.headline)
+                            Text(verbatim: "Apxel")
+                                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                            Text("Ask with text, photos and sound. Inference runs on your iPhone.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity)

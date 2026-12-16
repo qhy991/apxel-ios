@@ -15,6 +15,8 @@
 		0D907C5942D58AB3CB44D529 /* ClassificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C5881850AEC91089C588940 /* ClassificationView.swift */; };
 		DC3C62DB5AFBE7B8921EFD00 /* DeployView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFAD5537278ACC6D29CF0D66 /* DeployView.swift */; };
 		AF5F4CF5EA836452BB5577DE /* MeasurementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A52193B298B004D413CB4A3 /* MeasurementView.swift */; };
+		EB3584DE128DDD0DAEF494B2 /* OmniSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F324F1C144BE494172775197 /* OmniSession.swift */; };
+		9065D76A39904BA4D987C7ED /* OmniView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80BBF6AF7920F8BC8A8C6BC5 /* OmniView.swift */; };
 		07245395B484A72A5E0B63C4 /* Recorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22D482F16C1243C1B046BA7 /* Recorder.swift */; };
 		C3782FEFBBCF6589FF7955D8 /* SharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A010D7AF8983E6DF470BF7EF /* SharedViews.swift */; };
 		8EE559E4589727545C1E4FB2 /* SpeakView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C9672C49ACD18FA88FDBCC /* SpeakView.swift */; };
@@ -38,6 +40,8 @@
 		9C5881850AEC91089C588940 /* ClassificationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassificationView.swift; sourceTree = "<group>"; };
 		EFAD5537278ACC6D29CF0D66 /* DeployView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeployView.swift; sourceTree = "<group>"; };
 		9A52193B298B004D413CB4A3 /* MeasurementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeasurementView.swift; sourceTree = "<group>"; };
+		F324F1C144BE494172775197 /* OmniSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniSession.swift; sourceTree = "<group>"; };
+		80BBF6AF7920F8BC8A8C6BC5 /* OmniView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniView.swift; sourceTree = "<group>"; };
 		C22D482F16C1243C1B046BA7 /* Recorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recorder.swift; sourceTree = "<group>"; };
 		A010D7AF8983E6DF470BF7EF /* SharedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedViews.swift; sourceTree = "<group>"; };
 		A7C9672C49ACD18FA88FDBCC /* SpeakView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakView.swift; sourceTree = "<group>"; };
@@ -85,6 +89,8 @@
 				9C5881850AEC91089C588940 /* ClassificationView.swift */,
 				EFAD5537278ACC6D29CF0D66 /* DeployView.swift */,
 				9A52193B298B004D413CB4A3 /* MeasurementView.swift */,
+				F324F1C144BE494172775197 /* OmniSession.swift */,
+				80BBF6AF7920F8BC8A8C6BC5 /* OmniView.swift */,
 				C22D482F16C1243C1B046BA7 /* Recorder.swift */,
 				A010D7AF8983E6DF470BF7EF /* SharedViews.swift */,
 				A7C9672C49ACD18FA88FDBCC /* SpeakView.swift */,
@@ -193,6 +199,8 @@
 				0D907C5942D58AB3CB44D529 /* ClassificationView.swift in Sources */,
 				DC3C62DB5AFBE7B8921EFD00 /* DeployView.swift in Sources */,
 				AF5F4CF5EA836452BB5577DE /* MeasurementView.swift in Sources */,
+				EB3584DE128DDD0DAEF494B2 /* OmniSession.swift in Sources */,
+				9065D76A39904BA4D987C7ED /* OmniView.swift in Sources */,
 				07245395B484A72A5E0B63C4 /* Recorder.swift in Sources */,
 				C3782FEFBBCF6589FF7955D8 /* SharedViews.swift in Sources */,
 				8EE559E4589727545C1E4FB2 /* SpeakView.swift in Sources */,
@@ -217,6 +225,7 @@
 		4A43692AD8BCEEB8B727C85B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
@@ -245,7 +254,7 @@
 		4D8F6610AF6606489ED8DFBC /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = ApxelIcon;
 				CODE_SIGN_ENTITLEMENTS = Apxel/Apxel.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -288,7 +297,7 @@
 		3DDF142C91E4BE3A6BA5A69E /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = ApxelIcon;
 				CODE_SIGN_ENTITLEMENTS = Apxel/Apxel.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
