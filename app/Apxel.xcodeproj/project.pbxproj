@@ -1,0 +1,361 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		4CFFB2B20E40720E2C06012B /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1EB83833FFC1E00E476A255 /* AboutView.swift */; };
+		A2824FDD4C1E20DCF3906ED7 /* ApxelApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2483B6E4559F2D35A31BEA5 /* ApxelApp.swift */; };
+		243CB9AAF7EB229436A102CF /* ApxelEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7147994AEC4CACF370295532 /* ApxelEngine.swift */; };
+		A0E3B37C9C4A895D6D09CF83 /* CapabilityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B9ADE1D51AD5457F138A3E /* CapabilityView.swift */; };
+		0312A10C8EDA3EB86B749C96 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70845CFD7400B3B59C87898 /* ChatView.swift */; };
+		0D907C5942D58AB3CB44D529 /* ClassificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C5881850AEC91089C588940 /* ClassificationView.swift */; };
+		DC3C62DB5AFBE7B8921EFD00 /* DeployView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFAD5537278ACC6D29CF0D66 /* DeployView.swift */; };
+		AF5F4CF5EA836452BB5577DE /* MeasurementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A52193B298B004D413CB4A3 /* MeasurementView.swift */; };
+		07245395B484A72A5E0B63C4 /* Recorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22D482F16C1243C1B046BA7 /* Recorder.swift */; };
+		C3782FEFBBCF6589FF7955D8 /* SharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A010D7AF8983E6DF470BF7EF /* SharedViews.swift */; };
+		8EE559E4589727545C1E4FB2 /* SpeakView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C9672C49ACD18FA88FDBCC /* SpeakView.swift */; };
+		ABADB09D91848748032FD7E6 /* SpeechPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D998E3CC2E84F0B047A0D6C7 /* SpeechPlayer.swift */; };
+		ADED8D3FB3B4C39B1481AD6D /* SpeechView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7626F8509146EA23AA79BD1 /* SpeechView.swift */; };
+		CE0F9D7B24604B69F9DEDA50 /* Strings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5D0931ACA1DA444786AF718 /* Strings.swift */; };
+		647E90DE52835A8DAAA79BDF /* TranscribeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6BFAB66037AE17879AD5A3D /* TranscribeView.swift */; };
+		71F0DC8E19FA55344B67B407 /* TranscriptionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDB71C3DB19398294A524F1F /* TranscriptionView.swift */; };
+		A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A790BB479B2477E3A634A1EB /* Assets.xcassets */; };
+		D505AE9A42C2A8EA4E648C44 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 89A3880C92081D20C00CE4D4 /* InfoPlist.xcstrings */; };
+		823B2B0065E8F8B53391BD5C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 203DF39E5428FFF98A5C07AF /* Localizable.xcstrings */; };
+		532257F61B7FEDF2A7F77491 /* ApxelKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9142B6776BA0FB3D25193F7E /* ApxelKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		D1EB83833FFC1E00E476A255 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
+		B2483B6E4559F2D35A31BEA5 /* ApxelApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApxelApp.swift; sourceTree = "<group>"; };
+		7147994AEC4CACF370295532 /* ApxelEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApxelEngine.swift; sourceTree = "<group>"; };
+		E3B9ADE1D51AD5457F138A3E /* CapabilityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapabilityView.swift; sourceTree = "<group>"; };
+		A70845CFD7400B3B59C87898 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		9C5881850AEC91089C588940 /* ClassificationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassificationView.swift; sourceTree = "<group>"; };
+		EFAD5537278ACC6D29CF0D66 /* DeployView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeployView.swift; sourceTree = "<group>"; };
+		9A52193B298B004D413CB4A3 /* MeasurementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeasurementView.swift; sourceTree = "<group>"; };
+		C22D482F16C1243C1B046BA7 /* Recorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recorder.swift; sourceTree = "<group>"; };
+		A010D7AF8983E6DF470BF7EF /* SharedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedViews.swift; sourceTree = "<group>"; };
+		A7C9672C49ACD18FA88FDBCC /* SpeakView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakView.swift; sourceTree = "<group>"; };
+		D998E3CC2E84F0B047A0D6C7 /* SpeechPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPlayer.swift; sourceTree = "<group>"; };
+		E7626F8509146EA23AA79BD1 /* SpeechView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechView.swift; sourceTree = "<group>"; };
+		F5D0931ACA1DA444786AF718 /* Strings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Strings.swift; sourceTree = "<group>"; };
+		C6BFAB66037AE17879AD5A3D /* TranscribeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscribeView.swift; sourceTree = "<group>"; };
+		BDB71C3DB19398294A524F1F /* TranscriptionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionView.swift; sourceTree = "<group>"; };
+		2D12C23497624EABD2599676 /* Apxel-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Apxel-Bridging-Header.h"; sourceTree = "<group>"; };
+		A790BB479B2477E3A634A1EB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		89A3880C92081D20C00CE4D4 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		203DF39E5428FFF98A5C07AF /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		F5BF48AA40CAD7891EB709FC /* Apxel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Apxel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		424153ED3CD079DB4DB459AF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				532257F61B7FEDF2A7F77491 /* ApxelKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		518DA81DB9B99529C0C0AEBE = {
+			isa = PBXGroup;
+			children = (
+				1507F349832A04790D3C1273 /* Apxel */,
+				A790BB479B2477E3A634A1EB /* Assets.xcassets */,
+				547D009064F7C3F13BEF3460 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		1507F349832A04790D3C1273 /* Apxel */ = {
+			isa = PBXGroup;
+			children = (
+				D1EB83833FFC1E00E476A255 /* AboutView.swift */,
+				B2483B6E4559F2D35A31BEA5 /* ApxelApp.swift */,
+				7147994AEC4CACF370295532 /* ApxelEngine.swift */,
+				E3B9ADE1D51AD5457F138A3E /* CapabilityView.swift */,
+				A70845CFD7400B3B59C87898 /* ChatView.swift */,
+				9C5881850AEC91089C588940 /* ClassificationView.swift */,
+				EFAD5537278ACC6D29CF0D66 /* DeployView.swift */,
+				9A52193B298B004D413CB4A3 /* MeasurementView.swift */,
+				C22D482F16C1243C1B046BA7 /* Recorder.swift */,
+				A010D7AF8983E6DF470BF7EF /* SharedViews.swift */,
+				A7C9672C49ACD18FA88FDBCC /* SpeakView.swift */,
+				D998E3CC2E84F0B047A0D6C7 /* SpeechPlayer.swift */,
+				E7626F8509146EA23AA79BD1 /* SpeechView.swift */,
+				F5D0931ACA1DA444786AF718 /* Strings.swift */,
+				C6BFAB66037AE17879AD5A3D /* TranscribeView.swift */,
+				BDB71C3DB19398294A524F1F /* TranscriptionView.swift */,
+				2D12C23497624EABD2599676 /* Apxel-Bridging-Header.h */,
+				89A3880C92081D20C00CE4D4 /* InfoPlist.xcstrings */,
+				203DF39E5428FFF98A5C07AF /* Localizable.xcstrings */,
+			);
+			path = Apxel;
+			sourceTree = "<group>";
+		};
+		547D009064F7C3F13BEF3460 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F5BF48AA40CAD7891EB709FC /* Apxel.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		42AEFBAE01D2DFD981F7DA7D /* Apxel */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 354589B28580510B6EC24620 /* Build configuration list for PBXNativeTarget "Apxel" */;
+			buildPhases = (
+				7A70D71C385290AF96BF1031 /* Sources */,
+				424153ED3CD079DB4DB459AF /* Frameworks */,
+				285BB1C1430063331E9F5DD0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Apxel;
+			packageProductDependencies = (
+				9142B6776BA0FB3D25193F7E /* ApxelKit */,
+			);
+			productName = Apxel;
+			productReference = F5BF48AA40CAD7891EB709FC /* Apxel.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					42AEFBAE01D2DFD981F7DA7D = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = 1F4E3D13C2320EDA50221924 /* Build configuration list for PBXProject "Apxel" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				zh-Hans,
+			);
+			mainGroup = 518DA81DB9B99529C0C0AEBE;
+			packageReferences = (
+				5447771D7659284F6EAC714E /* ApxelKit */,
+			);
+			productRefGroup = 547D009064F7C3F13BEF3460 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				42AEFBAE01D2DFD981F7DA7D /* Apxel */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		285BB1C1430063331E9F5DD0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */,
+				D505AE9A42C2A8EA4E648C44 /* InfoPlist.xcstrings in Resources */,
+				823B2B0065E8F8B53391BD5C /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7A70D71C385290AF96BF1031 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4CFFB2B20E40720E2C06012B /* AboutView.swift in Sources */,
+				A2824FDD4C1E20DCF3906ED7 /* ApxelApp.swift in Sources */,
+				243CB9AAF7EB229436A102CF /* ApxelEngine.swift in Sources */,
+				A0E3B37C9C4A895D6D09CF83 /* CapabilityView.swift in Sources */,
+				0312A10C8EDA3EB86B749C96 /* ChatView.swift in Sources */,
+				0D907C5942D58AB3CB44D529 /* ClassificationView.swift in Sources */,
+				DC3C62DB5AFBE7B8921EFD00 /* DeployView.swift in Sources */,
+				AF5F4CF5EA836452BB5577DE /* MeasurementView.swift in Sources */,
+				07245395B484A72A5E0B63C4 /* Recorder.swift in Sources */,
+				C3782FEFBBCF6589FF7955D8 /* SharedViews.swift in Sources */,
+				8EE559E4589727545C1E4FB2 /* SpeakView.swift in Sources */,
+				ABADB09D91848748032FD7E6 /* SpeechPlayer.swift in Sources */,
+				ADED8D3FB3B4C39B1481AD6D /* SpeechView.swift in Sources */,
+				CE0F9D7B24604B69F9DEDA50 /* Strings.swift in Sources */,
+				647E90DE52835A8DAAA79BDF /* TranscribeView.swift in Sources */,
+				71F0DC8E19FA55344B67B407 /* TranscriptionView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5447771D7659284F6EAC714E /* ApxelKit */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ApxelKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCBuildConfiguration section */
+		4A43692AD8BCEEB8B727C85B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		C28449456A5A705A7479770B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		4D8F6610AF6606489ED8DFBC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Apxel/Apxel.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../engine/apxrun/include",
+				);
+				INFOPLIST_FILE = Apxel/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+					"-framework",
+					Metal,
+					"-framework",
+					QuartzCore,
+					"-framework",
+					Accelerate,
+				);
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(APXEL_LIBAPXRUN)",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.apxel;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]" = "$(inherited) APXEL_ENGINE";
+				SWIFT_OBJC_BRIDGING_HEADER = "Apxel/Apxel-Bridging-Header.h";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		3DDF142C91E4BE3A6BA5A69E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Apxel/Apxel.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../engine/apxrun/include",
+				);
+				INFOPLIST_FILE = Apxel/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+					"-framework",
+					Metal,
+					"-framework",
+					QuartzCore,
+					"-framework",
+					Accelerate,
+				);
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(APXEL_LIBAPXRUN)",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.apxel;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]" = "$(inherited) APXEL_ENGINE";
+				SWIFT_OBJC_BRIDGING_HEADER = "Apxel/Apxel-Bridging-Header.h";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1F4E3D13C2320EDA50221924 /* Build configuration list for PBXProject "Apxel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A43692AD8BCEEB8B727C85B /* Debug */,
+				C28449456A5A705A7479770B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		354589B28580510B6EC24620 /* Build configuration list for PBXNativeTarget "Apxel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D8F6610AF6606489ED8DFBC /* Debug */,
+				3DDF142C91E4BE3A6BA5A69E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+/* Begin XCSwiftPackageProductDependency section */
+		9142B6776BA0FB3D25193F7E /* ApxelKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ApxelKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

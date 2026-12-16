@@ -1,0 +1,84 @@
+import AVFoundation
+import ApxelKit
+import Observation
+
+/// Own the session only during capture. The transcription pipeline handles
+/// resampling the WAV, just as it does for synthesized speech.
+@MainActor
+@Observable
+final class Recorder {
+    private(set) var busy = false
+    private(set) var recording = false
+    private(set) var elapsed = 0
+    private(set) var failure: Failure?
+    private var recorder: AVAudioRecorder?
+    private var cancelled = false
+
+    func stop() {
+        recorder?.stop()
+    }
+
+    func cancel() {
+        cancelled = true
+        stop()
+    }
+
+    func record(seconds: Int) async -> URL? {
+        guard !busy, RecordingPlan.accepts(seconds) else { return nil }
+        busy = true
+        cancelled = false
+        failure = nil
+        elapsed = 0
+        defer { busy = false }
+        guard await AVAudioApplication.requestRecordPermission() else {
+            failure = .system(word("Allow microphone access for Apxel in Settings to record audio."))
+            return nil
+        }
+        guard !cancelled, !Task.isCancelled else { return nil }
+        let directory = SpeechRun.defaultDirectory()
+        guard let name = AudioNaming.available(in: directory, source: .record),
+              let plan = RecordingPlan(name: name, seconds: seconds, in: directory) else {
+            failure = .system(word("Could not create a recording."))
+            return nil
+        }
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try session.setCategory(.record, mode: .default)
+            try session.setActive(true)
+            defer {
+                recording = false
+                recorder?.stop()
+                recorder = nil
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            }
+            let audio = try AVAudioRecorder(url: plan.url, settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: session.sampleRate,
+                AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
+            ])
+            recorder = audio
+            guard audio.record(forDuration: Double(seconds)) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            recording = true
+            while audio.isRecording {
+                elapsed = Int(audio.currentTime)
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            audio.stop()
+            guard !cancelled, !Task.isCancelled else {
+                try? FileManager.default.removeItem(at: plan.url)
+                return nil
+            }
+            guard try AVAudioFile(forReading: plan.url).length > 0 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return plan.url
+        } catch {
+            try? FileManager.default.removeItem(at: plan.url)
+            if !cancelled && !Task.isCancelled { failure = Failure(error) }
+            return nil
+        }
+    }
+}

@@ -1,0 +1,29 @@
+[package]
+name = "apxrun"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+# Standalone: not a member of the apxinf workspace.
+[workspace]
+
+[lib]
+# The rlib output exists for `cargo test`; the phone and the Mac driver link the staticlib.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# `../apxinf` is fetched by scripts/bootstrap.sh.
+apxinf-core = { path = "../apxinf/crates/apxinf-core" }
+apxinf-model = { path = "../apxinf/crates/apxinf-model", features = ["mlx"] }
+apxinf-tokenizer = { path = "../apxinf/crates/apxinf-tokenizer" }
+# Chat template options are a serde_json map, which apxinf-tokenizer already
+# depends on; naming it here is what makes the type reachable.
+serde_json = "1.0.156"
+# Device micro-benchmarks only: the K-quant kernels and the file mapping are called directly.
+apxinf-mlx = { path = "../apxinf/crates/apxinf-mlx", features = ["native"] }
+apxinf-loader = { path = "../apxinf/crates/apxinf-loader" }
+# Redirecting file descriptor 2 while the loader prints its mapping line.
+libc = "0.2.191"
+
+[profile.release]
+debug = 1

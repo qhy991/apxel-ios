@@ -1,0 +1,16 @@
+.build/
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.swiftpm/
+engine/apxinf
+target/
+*.mobileprovision
+*.p12
+*.pem
+*.safetensors
+*.gguf
+*.wav
+*.ipa
+*.metallib

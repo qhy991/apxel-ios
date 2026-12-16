@@ -1,0 +1,10 @@
+Apxel for iOS
+Copyright 2026 Apxel contributors
+
+The build fetches ApxInf Metal (Apache-2.0) and MLX (MIT).
+https://github.com/qhy991/apxinf-metal
+https://github.com/ml-explore/mlx
+
+The dependencies retain their own licenses and notices.
+Model files are downloaded separately under the terms of their respective
+publishers. See README.md for links to the model cards.

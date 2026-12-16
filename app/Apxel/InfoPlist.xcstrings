@@ -1,0 +1,40 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel downloads the model files from a folder on your local network when you paste that folder's address on the Deploy screen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当你在“部署”页粘贴本地网络上某个文件夹的地址时，Apxel 会从该文件夹下载模型文件。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel uses the microphone to record a clip for transcription on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel 使用麦克风录制音频，供本机转写为文字。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -1,0 +1,321 @@
+import ApxelKit
+import SwiftUI
+import UIKit
+
+@main
+struct ApxelApp: App {
+    var body: some Scene {
+        WindowGroup {
+            RootView().tint(.apxel)
+        }
+    }
+}
+
+/// The tabs, and the models they share.
+///
+/// The tabs hold one model of each kind the manifest has: a chat model, which is
+/// opened and decoded turn by turn, and a speech model, which speaks one sentence
+/// at a time and is never opened. Each page that talks to a model is built only
+/// once that model is placed, so the tab bar follows what is on the phone:
+/// Deploy and About always, Chat and Capability with a chat model, Speak with a
+/// speech model.
+///
+/// Nothing is read and no thread starts until the first frame is up and `task`
+/// runs. A simulator build links no engine, and the screens then say so instead
+/// of showing a number.
+///
+/// A launch with `--measure` shows the measurement page instead of the tabs, and
+/// one with `--speak` shows the scripted speech page. The tabs and their models
+/// are not built for either, so the engine the run uses is the only one.
+///
+/// `--model <id>` picks the model a launch works on and the model the Deploy
+/// page opens with; the manifest holds both. A launch with `--import <folder>`
+/// shows the tabs and, after the first frame, imports that model's files from
+/// that folder in Documents. It names the model whose files it wants, and it may
+/// name either kind, because an import copies files and opens nothing.
+struct RootView: View {
+    enum Screen: String, CaseIterable {
+        case deploy = "Deploy"
+        case chat = "Chat"
+        case capability = "Capability"
+        case speak = "Speak"
+        case transcribe = "Transcribe"
+        case about = "About"
+    }
+
+    private let request: MeasurementArguments
+    private let speechRequest: SpeechArguments
+    private let transcriptionRequest: TranscriptionArguments
+    private let importRequest: ImportArguments
+    private let selection: ModelArguments
+    /// Nil for a measurement or speech launch, and nil for a manifest without a
+    /// model of that kind.
+    @State private var chats: [ApxelModel] = []
+    @State private var classifiers: [ApxelModel] = []
+    @State private var classifying = false
+    @State private var activeID = ""
+    @State private var confirmSwitch = false
+
+    private var chat: ApxelModel? {
+        chats.first { $0.entry.id == activeID } ?? chats.first
+    }
+
+    private var models: [ApxelModel] {
+        chats + classifiers + [speech, transcription].compactMap { $0 }
+    }
+
+    private func activate(_ next: ApxelModel) {
+        guard next.isPlaced else { return }
+        if next !== chat {
+            guard chat?.busy != true else { return }
+            chat?.closeModel()
+            activeID = next.entry.id
+        }
+        UserDefaults.standard.set(next.entry.id, forKey: "activeChat")
+        screen = .chat
+    }
+
+    @State private var speech: ApxelModel?
+    @State private var transcription: ApxelModel?
+    /// Which of the manifest's models the Deploy page shows, by id.
+    @State private var deploying: String
+    @State private var aboutPresented = false
+    @State private var screen: Screen = .deploy
+
+    init() {
+        let arguments = CommandLine.arguments
+        let request = MeasurementArguments(arguments)
+        let speech = SpeechArguments(arguments)
+        let transcription = TranscriptionArguments(arguments)
+        self.request = request
+        self.speechRequest = speech
+        self.transcriptionRequest = transcription
+        self.importRequest = ImportArguments(arguments)
+        // A launch that opens a model opens one kind: `--measure` a chat model,
+        // `--speak` a speech model, `--transcribe` a transcription model, and one
+        // of another kind is refused. The tabs and an `--import` open no model up
+        // front, so they work with any kind: the tab screens that talk to a model
+        // are built only for the kind each one works with, and an import only
+        // copies files.
+        let purpose: ModelEntry.Purpose? = if case .absent = request, case .absent = speech,
+            case .absent = transcription {
+            nil
+        } else if case .absent = request, case .absent = speech {
+            .transcription
+        } else if case .absent = request {
+            .speech
+        } else {
+            .chat
+        }
+        let selection = ModelArguments(arguments, purpose: purpose)
+        self.selection = selection
+        _deploying = State(initialValue: selection.chosen?.id
+            ?? ModelManifest.defaultEntry(for: .chat)?.id ?? "")
+        if case .absent = request, case .absent = speech, case .absent = transcription {
+            let store = ModelStore(root: ModelStore.defaultRoot())
+            let engine = makeEngine()
+            _chats = State(initialValue: ModelManifest.all.filter { $0.purpose == .chat }.map {
+                ApxelModel(engine: engine, store: store, entry: $0)
+            })
+            _classifiers = State(initialValue: ModelManifest.all.filter { $0.purpose == .classification }.map {
+                ApxelModel(engine: engine, store: store, entry: $0)
+            })
+            _speech = State(initialValue: ModelManifest.defaultEntry(for: .speech).map {
+                ApxelModel(engine: makeEngine(), store: store, entry: $0)
+            })
+            _transcription = State(initialValue: ModelManifest.defaultEntry(for: .transcription).map {
+                ApxelModel(engine: makeEngine(), store: store, entry: $0)
+            })
+        }
+    }
+
+    var body: some View {
+        if case .absent = request {
+            if case .absent = speechRequest {
+                if case .absent = transcriptionRequest {
+                    tabs
+                } else {
+                    TranscriptionView(request: transcriptionRequest, selection: selection)
+                }
+            } else {
+                SpeechView(request: speechRequest, selection: selection)
+            }
+        } else {
+            MeasurementView(request: request, selection: selection)
+        }
+    }
+
+    /// The model the Deploy tab shows: the launch's choice while it names one of
+    /// the manifest's models, and the first model otherwise.
+    private var deployed: ApxelModel? {
+        if let selected = models.first(where: { $0.entry.id == deploying }) { return selected }
+        return chat ?? speech ?? transcription
+    }
+
+    /// Whether an import, a turn or an open is running on any model.
+    private var busy: Bool {
+        models.contains { $0.busy || $0.downloading }
+    }
+
+    /// Which pages the tab bar holds, from what is placed. TabSet owns that
+    /// rule; the tests pin it.
+    private var tabSet: TabSet {
+        TabSet(chatPlaced: chat?.isPlaced ?? false,
+               speechPlaced: speech?.isPlaced ?? false,
+               transcriptionPlaced: transcription?.isPlaced ?? false)
+    }
+
+    /// Whether the page for a screen is built for this launch. A script asks for
+    /// one with `--tab`, and a page whose model is not placed is not built.
+    private func isBuilt(_ screen: Screen) -> Bool {
+        if screen == .capability && chat?.entry != ModelManifest.miniCPM5_15B { return false }
+        return tabSet.holds(screen.rawValue)
+    }
+
+    // Keep all tools reachable without iOS moving the sixth tab into More.
+    private var aboutInToolbar: Bool {
+        isBuilt(.capability) && tabSet.speechPlaced && tabSet.transcriptionPlaced
+    }
+
+    @ViewBuilder private var tabs: some View {
+        if let deployed {
+            TabView(selection: $screen) {
+                DeployView(model: deployed, models: models, active: chat, showing: $deploying, about: aboutInToolbar ? { aboutPresented = true } : nil) {
+                    switch deployed.entry.purpose {
+                    case .chat:
+                        if deployed !== chat && chat?.messages.isEmpty == false {
+                            confirmSwitch = true
+                        } else {
+                            activate(deployed)
+                        }
+                    case .classification:
+                        if chat?.messages.isEmpty == false {
+                            confirmSwitch = true
+                        } else if chat?.busy != true {
+                            chat?.closeModel()
+                            classifying = true
+                        }
+                    case .speech: screen = .speak
+                    case .transcription: screen = .transcribe
+                    }
+                }
+                    .tabItem { Label("Deploy", systemImage: "square.and.arrow.down") }
+                    .tag(Screen.deploy)
+                // A chat model is opened and decoded turn by turn, so the two
+                // screens that do that are built once it is placed.
+                if let chat, tabSet.holds(Screen.chat.rawValue) {
+                    ChatView(model: chat).id(chat.entry.id)
+                        .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+                        .tag(Screen.chat)
+                }
+                if let chat, isBuilt(.capability) {
+                    CapabilityView(model: chat)
+                        .tabItem { Label("Capability", systemImage: "gauge.with.dots.needle.33percent") }
+                        .tag(Screen.capability)
+                }
+                // A speech model speaks one sentence at a time, so its page is
+                // built once it is placed.
+                if let speech, tabSet.holds(Screen.speak.rawValue) {
+                    SpeakView(model: speech)
+                        .tabItem { Label("Speak", systemImage: "waveform") }
+                        .tag(Screen.speak)
+                }
+                // A transcription model reads one WAV at a time, so its page is
+                // built once it is placed.
+                if let transcription, tabSet.holds(Screen.transcribe.rawValue) {
+                    TranscribeView(model: transcription)
+                        .tabItem { Label("Transcribe", systemImage: "text.bubble") }
+                        .tag(Screen.transcribe)
+                }
+                if !aboutInToolbar {
+                    AboutView(model: deployed)
+                        .tabItem { Label("About", systemImage: "info.circle") }
+                        .tag(Screen.about)
+                }
+            }
+            .confirmationDialog("Switching models clears the current conversation.", isPresented: $confirmSwitch,
+                                titleVisibility: .visible) {
+                Button("Switch model", role: .destructive) {
+                    if deployed.entry.purpose == .classification {
+                        chat?.closeModel()
+                        classifying = true
+                    } else {
+                        activate(deployed)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .sheet(isPresented: $classifying) {
+                ClassificationView(model: deployed)
+            }
+            .sheet(isPresented: $aboutPresented) {
+                AboutView(model: deployed).presentationDragIndicator(.visible)
+            }
+            .task {
+                // What is placed is read first, because the tab bar follows it
+                // and a tab a script asks for is only built once its model is
+                // placed. Reading it after would drop `--tab Speak` on a launch
+                // where the model is placed but not yet read.
+                for model in models { model.refresh() }
+                let explicit = CommandLine.arguments.contains("--model")
+                let preferred = explicit ? selection.chosen?.id : UserDefaults.standard.string(forKey: "activeChat")
+                let installed = chats.first { $0.entry.id == preferred && $0.isPlaced }
+                    ?? chats.first { $0.isPlaced }
+                activeID = installed?.entry.id ?? ModelManifest.qwen3_06B.id
+                if !explicit {
+                    deploying = installed?.entry.id ?? models.first { $0.partialBytes > 0 }?.entry.id ?? activeID
+                }
+                // A script that photographs the screens starts the app with `--tab <name>`.
+                // It only picks a tab; it reads no file and starts nothing.
+                if let index = CommandLine.arguments.firstIndex(of: "--tab"),
+                   index + 1 < CommandLine.arguments.count,
+                   let requested = Screen(rawValue: CommandLine.arguments[index + 1]),
+                   isBuilt(requested) {
+                    if requested == .about && aboutInToolbar { aboutPresented = true } else { screen = requested }
+                }
+                if let reason = selection.reason {
+                    deployed.reportFailure(reason)
+                }
+                switch importRequest {
+                case .absent:
+                    if CommandLine.arguments.contains("--download"), let selected = selection.chosen,
+                       let target = models.first(where: { $0.entry == selected }), explicit {
+                        target.download(cellular: false)
+                    }
+                case .invalid(let reason):
+                    deployed.reportFailure(reason)
+                case .folder(let name):
+                    await importFolder(named: name)
+                }
+            }
+            .onChange(of: models.map(\.isPlaced)) {
+                if chat?.isPlaced != true, let ready = chats.first(where: { $0.isPlaced }) {
+                    activeID = ready.entry.id
+                }
+            }
+            .onChange(of: busy) { _, busy in
+                // Opening the model, a turn and an import all outlive the display
+                // timeout, and a suspended app may not submit GPU work: the system
+                // refuses the command buffer. The screen stays awake for as long
+                // as the app is busy.
+                UIApplication.shared.isIdleTimerDisabled = busy
+            }
+        } else {
+            // The launch named no model the manifest holds, which the Deploy
+            // screen cannot show on its own: there is no model to deploy.
+            LaunchProblem(reason: selection.reason ?? "the launch named no model")
+        }
+    }
+
+    @MainActor private func importFolder(named name: String) async {
+        _ = await deployed?.importFolder(named: name)
+    }
+}
+
+func makeEngine() -> ApxEngine {
+    #if APXEL_ENGINE
+    return ApxEngineThread()
+    #else
+    return UnavailableEngine()
+    #endif
+}
