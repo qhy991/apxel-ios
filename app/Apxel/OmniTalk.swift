@@ -7,6 +7,17 @@ struct OmniTalk: View {
     let model: ApxelModel
     let session: OmniSession
     let media: OmniMedia
+    var mode: OmniCallMode? = nil
+    var memory: MemoryStore? = nil
+    @State private var frame: Data?
+    @State private var frameTime = 0.0
+    @State private var front = true
+    @State private var cameraOn = false
+    @State private var denied = false
+    @State private var connecting = false
+    @State private var connection: Task<Void, Never>?
+    @State private var saved: UUID?
+    @State private var learning: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var recorder = Recorder()
@@ -59,6 +70,166 @@ struct OmniTalk: View {
     }
 
     var body: some View {
+        Group {
+            if mode == nil { standardChat }
+            else { callScreen }
+        }
+        .onChange(of: phase) { _, next in
+            if next == .background { stop(); if mode != nil { dismiss() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in stop() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { event in
+            if let reason = event.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+               reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { stop() }
+        }
+        .onDisappear { stop() }
+    }
+
+    private var callScreen: some View {
+        VStack(spacing: 18) {
+            HStack {
+                Image("ApxelMark").resizable().scaledToFit().frame(width: 34, height: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading) {
+                    Text(verbatim: "Apxel · Omni").font(.headline)
+                    Text(mode == .video ? word("Video call") : word("Voice call")).font(.caption).opacity(0.8)
+                }
+                Spacer()
+                if memory?.enabled == true {
+                    Label("Memory on", systemImage: "brain.head.profile").font(.caption)
+                }
+            }
+            ScrollView {
+                VStack(spacing: 15) {
+                    if mode == .video {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 28).fill(.black.opacity(0.35))
+                            if let frame, let image = UIImage(data: frame) {
+                                Image(uiImage: image).resizable().scaledToFit()
+                                    .scaleEffect(x: front ? -1 : 1, y: 1)
+                            } else { Image(systemName: "video.slash").font(.largeTitle) }
+                        }.frame(height: 290).clipShape(RoundedRectangle(cornerRadius: 28))
+                    } else {
+                        Image(systemName: status.symbol)
+                            .font(.system(size: 52, weight: .medium))
+                            .symbolEffect(.pulse, isActive: task != nil)
+                            .frame(width: 154, height: 154)
+                            .background(.white.opacity(0.14), in: Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.2)))
+                            .padding(.vertical, 32)
+                    }
+                    Text(status.title).font(.title2.bold())
+                    if !heard.isEmpty { Text(verbatim: heard).font(.callout).opacity(0.8) }
+                    if !response.isEmpty { Text(verbatim: response).font(.title3.weight(.medium)) }
+                    if let saved, let memory, let item = memory.entries.first(where: { $0.id == saved }) {
+                        VStack(spacing: 6) {
+                            Label("Saved in memory", systemImage: "brain.head.profile").font(.caption)
+                            Text(verbatim: item.text).font(.callout)
+                            Button("Forget this") { memory.remove(saved); self.saved = nil; history = [] }
+                                .buttonStyle(.bordered)
+                        }.padding().background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+                    }
+                    if let problem { Text(problem).foregroundStyle(.orange) }
+                    if denied {
+                        Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+                            .buttonStyle(.bordered)
+                    }
+                }.frame(maxWidth: .infinity)
+            }.scrollIndicators(.hidden)
+            if mode == .video {
+                Text("Omni sees one frame per question. No video is saved.").font(.footnote).opacity(0.8)
+            }
+            HStack(spacing: 20) {
+                if mode == .video {
+                    callControl("Switch camera", "arrow.triangle.2.circlepath.camera") {
+                        frame = nil
+                        front.toggle()
+                    }.disabled(!cameraOn)
+                }
+                if connecting {
+                    ProgressView().tint(.white)
+                } else if task == nil {
+                    callControl("Resume", "mic.fill") { connect() }
+                } else if recorder.recording {
+                    callControl("Send now", "arrow.up") { recorder.stop() }
+                } else {
+                    callControl("Interrupt and speak", "waveform") { stop(again: true) }
+                        .disabled(status != .processing && status != .speaking)
+                }
+                if task != nil {
+                    callControl("Pause", "pause.fill") { stop() }
+                }
+                callControl("End", "phone.down.fill", end: true) { stop(); dismiss() }
+            }
+        }
+        .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 18)
+        .foregroundStyle(.white)
+        .background(LinearGradient(colors: [Color(red: 0.26, green: 0.18, blue: 0.60), Color(red: 0.055, green: 0.055, blue: 0.14)],
+                                   startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .task { connect() }
+        .privacySensitive()
+        .task(id: cameraOn ? (front ? 1 : 2) : 0) {
+            if cameraOn { await preview(front: front) }
+        }
+    }
+
+    private func callControl(_ title: LocalizedStringKey, _ icon: String, end: Bool = false,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.title3).frame(width: 54, height: 54)
+                    .background(end ? Color.red : Color.white.opacity(0.18), in: Circle())
+                Text(title).font(.caption).lineLimit(2).minimumScaleFactor(0.75)
+            }.frame(maxWidth: 82)
+        }.buttonStyle(.plain)
+    }
+
+    private func connect() {
+        guard task == nil, !connecting else { return }
+        denied = false
+        connecting = true
+        problem = nil
+        connection = Task {
+            defer { connecting = false }
+            guard await AVAudioApplication.requestRecordPermission() else {
+                problem = word("Allow microphone access for Apxel in Settings to record audio.")
+                denied = true
+                return
+            }
+            guard !Task.isCancelled else { return }
+            if mode == .video {
+                guard await AVCaptureDevice.requestAccess(for: .video) else {
+                    problem = word("Allow camera access in Settings to use live descriptions.")
+                    denied = true
+                    return
+                }
+            }
+            for _ in 0..<30 where phase != .active {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard !Task.isCancelled, phase == .active else { return }
+            session.prepare(on: model.engine, folder: model.store.home(model.entry))
+            cameraOn = mode == .video
+            start(continuing: true)
+        }
+    }
+
+    private func preview(front facing: Bool) async {
+        let camera = CameraFrames()
+        camera.start(front: facing)
+        defer { camera.stop() }
+        for await data in camera.frames {
+            guard !Task.isCancelled, cameraOn, facing == front else { return }
+            frame = data
+            frameTime = ProcessInfo.processInfo.systemUptime
+        }
+        if !Task.isCancelled && cameraOn && facing == front {
+            problem = word("Camera unavailable.")
+            stop()
+        }
+    }
+
+    private var standardChat: some View {
         NavigationStack {
             VStack(spacing: 20) {
                 ScrollView {
@@ -126,17 +297,16 @@ struct OmniTalk: View {
                 response = ""
                 problem = nil
             }
-            .onChange(of: phase) { _, next in if next == .background { stop() } }
-            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in stop() }
-            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { event in
-                if let reason = event.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-                   reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { stop() }
-            }
-            .onDisappear { stop() }
         }
     }
 
     private func stop(again: Bool = false) {
+        if !again {
+            connection?.cancel()
+            cameraOn = false
+            frame = nil
+        }
+        learning?.cancel()
         restart = again
         task?.cancel()
         preparation?.cancel()
@@ -159,6 +329,10 @@ struct OmniTalk: View {
                 playback.stop()
                 status = .ready
                 task = nil
+                if !restart {
+                    cameraOn = false
+                    frame = nil
+                }
                 if restart && phase == .active { start(continuing: true) }
             }
             do {
@@ -198,19 +372,50 @@ struct OmniTalk: View {
                     heard = ""
                     response = ""
                     let folder = model.store.home(model.entry)
+                    let pixels: Data
+                    if mode == .video {
+                        guard let frame, system.systemUptime - frameTime < 2 else {
+                            problem = word("Camera unavailable.")
+                            return
+                        }
+                        pixels = try await media.downsample(frame, side: system.isLowPowerModeEnabled ? 192 : 256)
+                    } else { pixels = Data() }
                     let transcript = try await session.transcribeTurn(on: model.engine, folder: folder, audio: audio, language: language)
                     try Task.checkCancellation()
                     heard = transcript
-                    let answer = try await session.replyToTurn(on: model.engine, folder: folder, text: transcript, history: history)
-                    try Task.checkCancellation()
-                    response = answer.text
-                    history.removeFirst(answer.omitted)
-                    history = Array((history + [[transcript, answer.text]]).suffix(6))
-                    for try await part in session.voice(on: model.engine, folder: folder, text: String(answer.text.prefix(80))) {
+                    saved = nil
+                    let explicit = PersonalMemory.requested(transcript)
+                    if let explicit, let memory {
+                        if memory.save(explicit) {
+                            saved = memory.entries.first?.id
+                            response = word("Saved in memory")
+                        } else {
+                            response = word("Check memory settings to save this preference.")
+                        }
+                    } else {
+                        let answer = try await session.replyToTurn(on: model.engine, folder: folder,
+                            text: memory?.prompt(transcript) ?? transcript, history: history, photo: pixels)
+                        try Task.checkCancellation()
+                        response = answer.text
+                        history.removeFirst(answer.omitted)
+                        history = Array((history + [[transcript, answer.text]]).suffix(6))
+                    }
+                    for try await part in session.voice(on: model.engine, folder: folder, text: String(response.prefix(80))) {
                         try Task.checkCancellation()
                         if playback.interrupted { break }
                         try playback.enqueue(part, listen: duplex)
                         status = .speaking
+                    }
+                    if explicit == nil, let memory, memory.automatic,
+                       !system.isLowPowerModeEnabled, system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
+                       let candidate = PersonalMemory.candidate(transcript) {
+                        let version = memory.revision
+                        learning?.cancel()
+                        learning = Task {
+                            let accepted = try? await session.shouldRemember(candidate, on: model.engine, folder: folder)
+                            guard accepted == true, !Task.isCancelled, phase == .active, memory.revision == version else { return }
+                            if memory.save(candidate) { saved = memory.entries.first?.id }
+                        }
                     }
                     next = try await playback.drain()
                     if next != nil { continue }
@@ -236,9 +441,15 @@ extension OmniSession {
         return transcript.text
     }
 
-    func replyToTurn(on engine: ApxEngine, folder: URL, text: String, history: [[String]]) async throws -> OmniAnswer {
+    func shouldRemember(_ text: String, on engine: ApxEngine, folder: URL) async throws -> Bool {
+        let result = try await ask(on: engine, folder: folder, question: PersonalMemory.judge(text),
+            history: [], photo: Data(), sound: Data(), limit: 8) { _ in }
+        return PersonalMemory.accepts(result.text, for: text)
+    }
+
+    func replyToTurn(on engine: ApxEngine, folder: URL, text: String, history: [[String]], photo: Data = Data()) async throws -> OmniAnswer {
         try await ask(on: engine, folder: folder,
             question: text + (text.contains(where: { "一"..."鿿" ~= $0 }) ? "\n请只用一句简短的中文回答。" : "\nAnswer in one short sentence without formatting."),
-            history: history, photo: Data(), sound: Data(), limit: 48) { _ in }
+            history: history, photo: photo, sound: Data(), limit: 48) { _ in }
     }
 }

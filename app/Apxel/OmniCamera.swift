@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Session configuration, capture and teardown all run on the same queue.
 /// Limit the preview to five frames/s and keep only the newest image.
-private final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "OmniCamera")
     private let capture = AVCaptureSession()
     private let context = CIContext()
@@ -13,11 +13,15 @@ private final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBuffer
     private let channel = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(1))
     var frames: AsyncStream<Data> { channel.stream }
 
-    func start() {
+    private var front = false
+
+    func start(front: Bool = false) {
         queue.async { [self] in
+            self.front = front
+            capture.automaticallyConfiguresApplicationAudioSession = false
             let output = AVCaptureVideoDataOutput()
             capture.sessionPreset = .vga640x480
-            guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+            guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back),
                   let input = try? AVCaptureDeviceInput(device: camera),
                   capture.canAddInput(input) else { channel.continuation.finish(); return }
             capture.addInput(input)
@@ -42,8 +46,8 @@ private final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBuffer
         let now = ProcessInfo.processInfo.systemUptime
         guard now - last >= 0.2, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         last = now
-        // The app is portrait-only and uses the rear camera.
-        let image = CIImage(cvPixelBuffer: buffer).oriented(.right)
+        // Feed upright, unmirrored pixels to the model. Mirror only the selfie preview.
+        let image = CIImage(cvPixelBuffer: buffer).oriented(front ? .left : .right)
         if let data = context.jpegRepresentation(of: image, colorSpace: CGColorSpaceCreateDeviceRGB()) {
             channel.continuation.yield(data)
         }

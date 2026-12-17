@@ -8789,6 +8789,281 @@
           }
         }
       }
+    },
+    "Voice call": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音通话"
+          }
+        }
+      }
+    },
+    "Video call": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频通话"
+          }
+        }
+      }
+    },
+    "Memory on": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆已开启"
+          }
+        }
+      }
+    },
+    "Long-term memory": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长期记忆"
+          }
+        }
+      }
+    },
+    "Use long-term memory": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用长期记忆"
+          }
+        }
+      }
+    },
+    "Learn preferences during calls": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通话时自动学习偏好"
+          }
+        }
+      }
+    },
+    "On this device only. Assistant chat and Omni calls can use up to three saved preferences per reply. Turning memory off pauses saving and recall.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆仅保存在本机。助手聊天和 Omni 通话每次回答最多参考三条偏好。关闭后暂停保存和使用，已有记忆仍可删除。"
+          }
+        }
+      }
+    },
+    "I prefer short replies": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：我喜欢简短的回答"
+          }
+        }
+      }
+    },
+    "Add memory": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加记忆"
+          }
+        }
+      }
+    },
+    "Save changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存修改"
+          }
+        }
+      }
+    },
+    "Use a short preference without private codes or links. Limit 100 memories.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请用简短的话描述偏好，避免填写私密代码或链接。最多保留 100 条。"
+          }
+        }
+      }
+    },
+    "Personal preferences": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个人偏好"
+          }
+        }
+      }
+    },
+    "Say “Remember that I like tea” in a call, or type it in Assistant. Automatic learning lets Omni save short statements you make. Review mistakes here. Avoid sharing sensitive details.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在通话或助手中说“记住我喜欢喝茶”。开启自动学习后，Omni 也会从你的简短陈述中保存偏好。可在下方纠正误记，请避免透露敏感信息。"
+          }
+        }
+      }
+    },
+    "Memory is unavailable. Check device storage and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆暂不可用，请检查设备储存空间后重试。"
+          }
+        }
+      }
+    },
+    "Clear all memories": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空全部记忆"
+          }
+        }
+      }
+    },
+    "Saved memories": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的记忆"
+          }
+        }
+      }
+    },
+    "Delete all saved memories?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除所有已保存的记忆吗？"
+          }
+        }
+      }
+    },
+    "Omni is required for calls": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通话需要 Omni 模型"
+          }
+        }
+      }
+    },
+    "Install Omni on your iPhone to make private voice and video calls to the assistant.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 iPhone 上安装 Omni，即可与助手进行本地语音和视频通话。"
+          }
+        }
+      }
+    },
+    "Saved in memory": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已记住"
+          }
+        }
+      }
+    },
+    "Check memory settings to save this preference.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查记忆设置，再保存这条偏好。"
+          }
+        }
+      }
+    },
+    "Forget this": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记这条"
+          }
+        }
+      }
+    },
+    "Omni sees one frame per question. No video is saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每轮提问仅给 Omni 一帧画面，不保存视频。"
+          }
+        }
+      }
+    },
+    "Switch camera": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻转镜头"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开设置"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

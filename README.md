@@ -27,6 +27,17 @@ The forecast uses [Open-Meteo](https://open-meteo.com/) and its [geocoding API](
 
 Dates use the forecast location's time zone. Peak precipitation chance is the maximum hourly probability for the day. Conditions may differ from Apple Weather. The free endpoint is for non-commercial use under the [provider terms](https://open-meteo.com/en/terms). Data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Apxel translates weather codes and rounds displayed values.
 
+## Omni calls and long-term memory
+
+Install Omni in Deploy, then tap Voice call or Video call in Assistant. Allow the microphone and, for video, the camera. Pause after a question to send it. Omni generates a short spoken answer locally and listens again. Send early, interrupt, pause or tap the red End button. After eight seconds of silence, tap Resume. Moving the app to the background stops the call.
+
+Video starts with the front camera. Switch cameras to show a nearby object. Omni uses one frame per question at the end of your turn. No video is saved. Transcription and speech synthesis can make mistakes. Spoken output covers up to the first 80 characters.
+
+1. Open Long-term memory in Assistant and enable it. Add a preference manually or say “Remember that I like oolong tea” in a call or Assistant.
+2. Optionally enable Learn preferences during calls. Omni classifies short user statements separately to distinguish persistent preferences, habits and names from temporary requests. Automatic learning pauses in Low Power Mode or under thermal pressure. Review mistakes and avoid sharing sensitive information.
+3. Ask “What tea do I like?” in a new call. Assistant chat and calls launched from Assistant use up to three memories ranked by relevance, mentions and recency. Tool selection, email processing and proactive alerts receive no memories.
+4. Tap to edit, swipe to delete or clear the list. Turning memory off pauses saving and recall and leaves existing entries in place. Up to 100 entries are kept in a protected on-device app directory excluded from backups. The memory store keeps no call archive, audio or pictures. Model weights are unchanged.
+
 ## Proactive alerts
 
 Tap the bell in Assistant. Both options start off and require notification permission and a local BotPsy installation. Decisions pause in Low Power Mode, under thermal pressure or when the model is unavailable.

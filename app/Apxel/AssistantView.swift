@@ -17,6 +17,13 @@ struct AssistantView: View {
     @State private var request = ""
     @State private var requestID = UUID()
     @State private var history = false
+    @State private var call: OmniCallMode?
+    private static let memoryStore = MemoryStore()
+    private var memory: MemoryStore { Self.memoryStore }
+    @State private var suggestedFact = ""
+    @State private var showMemory = false
+    @State private var needsOmni = false
+    private var omni: ApxelModel? { models.first { $0.entry == ModelManifest.lfm3Omni && $0.isPlaced && $0.hasEngine } }
     @State private var alerts = AgentAlerts.shared
     @State private var photo: PhotosPickerItem?
     @State private var choosingImage = false
@@ -44,7 +51,7 @@ struct AssistantView: View {
 
     private var busy: Bool { session.running || working || scheduler.work != nil }
     private var monitor: Bool {
-        alerts.enabled && phase == .active && home && !alerts.presented && !typing &&
+        alerts.enabled && call == nil && !showMemory && !needsOmni && phase == .active && home && !alerts.presented && !typing &&
             input.isEmpty && voice.phase == .idle && !history && !working
     }
     private var home: Bool { session.output == .home && session.problem == nil }
@@ -130,6 +137,15 @@ struct AssistantView: View {
             }
         }
         .reuseWhileVisible(scheduler.engine)
+        .fullScreenCover(item: $call) { mode in
+            if let omni { AssistantCall(model: omni, mode: mode, memory: memory) }
+        }
+        .sheet(isPresented: $showMemory) { MemorySettings(store: memory, initial: suggestedFact) }
+        .onChange(of: memory.revision) { scheduler.release() }
+        .alert("Omni is required for calls", isPresented: $needsOmni) {
+            Button("Deploy") { deploy(ModelManifest.lfm3Omni.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Install Omni on your iPhone to make private voice and video calls to the assistant.") }
         .task(id: monitor) {
             guard monitor else { return }
             try? await Task.sleep(for: .seconds(6))
@@ -186,6 +202,12 @@ struct AssistantView: View {
             Text("How can I help?")
                 .font(.system(.title, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
+            let callLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            callLayout {
+                tile("Voice call", "phone.fill", .green) { launchCall(.voice) }
+                tile("Video call", "video.fill", .blue) { launchCall(.video) }
+                tile("Long-term memory", "brain.head.profile", .apxel) { suggestedFact = ""; showMemory = true }
+            }
             VStack(spacing: 0) {
                 Button { send(word("Show my agenda today")) } label: {
                     HStack(spacing: 14) {
@@ -275,6 +297,12 @@ struct AssistantView: View {
                 }
             }
         }.disabled(busy)
+    }
+
+    private func launchCall(_ mode: OmniCallMode) {
+        guard omni != nil else { needsOmni = true; return }
+        scheduler.release()
+        call = mode
     }
 
     private func suggestion(_ text: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -770,6 +798,14 @@ struct AssistantView: View {
         planningMillis = 0
         planningTurns = 0
         routeInfo = ""
+        if let fact = PersonalMemory.requested(value) {
+            let saved = memory.save(fact)
+            message = saved ? word("Saved in memory") : word("Check memory settings to save this preference.")
+            if !saved { suggestedFact = fact; showMemory = true }
+            request = ""
+            session.reset()
+            return
+        }
         let plan = useAgent && planner != nil
         working = true
         conversationJob = Task {
@@ -788,7 +824,7 @@ struct AssistantView: View {
             }
             guard scheduler.selected(for: .conversation) != nil else { return }
             do {
-                reply = try await scheduler.generate(value, for: .conversation)
+                reply = try await scheduler.generate(memory.prompt(value), for: .conversation)
             } catch is CancellationError {
                 return
             } catch {

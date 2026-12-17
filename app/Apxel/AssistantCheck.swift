@@ -65,6 +65,50 @@ struct AssistantCheck: View {
         let installed = ModelManifest.all.filter(store.isPlaced)
         scheduler.configure(installed: installed, preferred: nil, store: store)
         log("installed " + installed.map(\.id).joined(separator: " "))
+        if name.hasPrefix("omnicall-") {
+            guard installed.contains(ModelManifest.lfm3Omni) else { log("missing Omni"); return }
+            let engine = scheduler.engine
+            let omni = OmniSession()
+            let media = OmniMedia()
+            let folder = store.home(ModelManifest.lfm3Omni)
+            let sample = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            defer {
+                omni.releaseModel(on: engine)
+                try? FileManager.default.removeItem(at: sample)
+            }
+            do {
+                var audio = Data()
+                for try await part in omni.voice(on: engine, folder: folder, text: "晴天的天空是什么颜色？") {
+                    audio.append(part)
+                }
+                let transcript = try await omni.transcribeTurn(on: engine, folder: folder,
+                    audio: try await media.resampleSpeech(audio), language: .chinese)
+                let answer = try await omni.replyToTurn(on: engine, folder: folder, text: transcript, history: [])
+                audio.removeAll()
+                for try await part in omni.voice(on: engine, folder: folder, text: String(answer.text.prefix(80))) {
+                    audio.append(part)
+                }
+                log("speech \(transcript) \(answer.text) bytes=\(audio.count)")
+                let preferences = MemoryStore(directory: sample)
+                preferences.configure(enabled: true, automatic: true)
+                for statement in ["我平时喜欢喝乌龙茶", "我想吃鱼了", "我习惯每天早上跑步", "我刚去跑步了", "我需要一杯拿铁", "我昨天买了一杯咖啡"] {
+                    let accepted = try await omni.shouldRemember(statement, on: engine, folder: folder)
+                    log("learn \(statement) \(accepted)")
+                    if accepted { preferences.save(statement) }
+                }
+                let reopened = MemoryStore(directory: sample)
+                let recall = try await omni.replyToTurn(on: engine, folder: folder,
+                    text: reopened.prompt("我平时喜欢喝什么茶？"), history: [])
+                log("recall \(reopened.entries.count) \(recall.text)")
+                guard let image = UIImage(named: "ApxelMark")?.pngData() else { log("missing icon"); return }
+                let picture = try await media.downsample(image, side: 256)
+                let visual = try await omni.replyToTurn(on: engine, folder: folder,
+                    text: "图中是什么字母？", history: [], photo: picture)
+                log("frame \(visual.text)")
+                log("done")
+            } catch { log("unavailable \(Failure(error).message)") }
+            return
+        }
         if name.hasPrefix("alerts-") {
             let sample = """
             {"timezone":"UTC","current":{"time":"2030-12-30T07:00","temperature_2m":2,"weather_code":0},
