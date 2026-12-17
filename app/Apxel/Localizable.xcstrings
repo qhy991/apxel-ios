@@ -9064,6 +9064,39 @@
           }
         }
       }
+    },
+    "Mic on · Pause to finish. Speak to interrupt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风已开启 · 停顿自动接话，开口即可打断"
+          }
+        }
+      }
+    },
+    "Pause to finish. The mic reopens after the reply.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停顿后自动回答，回答结束后继续聆听。"
+          }
+        }
+      }
+    },
+    "Hearing you…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在听你说…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

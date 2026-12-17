@@ -81,8 +81,24 @@ struct AssistantCheck: View {
                 for try await part in omni.voice(on: engine, folder: folder, text: "晴天的天空是什么颜色？") {
                     audio.append(part)
                 }
+                guard var detector = CallSpeech(rate: 24_000) else { throw EngineError.unavailable }
+                let silence = Data(count: 24_000 * 4)
+                let sequence = silence + audio + silence + audio + silence
+                var captured = [Data]()
+                var onsets = 0
+                for offset in stride(from: 0, to: sequence.count, by: 4096) {
+                    let block = sequence.subdata(in: offset..<min(sequence.count, offset + 4096))
+                    for event in detector.append(block, playing: onsets == 1 && !captured.isEmpty) {
+                        switch event {
+                        case .began: onsets += 1
+                        case .utterance(let pcm): captured.append(pcm)
+                        }
+                    }
+                }
+                log("handsfree starts=\(onsets) turns=\(captured.count)")
+                guard let utterance = captured.first else { throw EngineError.unavailable }
                 let transcript = try await omni.transcribeTurn(on: engine, folder: folder,
-                    audio: try await media.resampleSpeech(audio), language: .chinese)
+                    audio: try await media.resampleSpeech(utterance), language: .chinese)
                 let answer = try await omni.replyToTurn(on: engine, folder: folder, text: transcript, history: [])
                 audio.removeAll()
                 for try await part in omni.voice(on: engine, folder: folder, text: String(answer.text.prefix(80))) {

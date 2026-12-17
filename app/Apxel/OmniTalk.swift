@@ -22,6 +22,10 @@ struct OmniTalk: View {
     @Environment(\.scenePhase) private var phase
     @State private var recorder = Recorder()
     @State private var playback = OmniPlayback()
+    @State private var live = CallAudio()
+    @State private var continuous = false
+    @State private var detecting = false
+    @State private var turn: Task<Void, Never>?
     @State private var task: Task<Void, Never>?
     @State private var preparation: Task<Void, Never>?
     @State private var status: Status = .ready
@@ -118,7 +122,7 @@ struct OmniTalk: View {
                             .overlay(Circle().stroke(.white.opacity(0.2)))
                             .padding(.vertical, 32)
                     }
-                    Text(status.title).font(.title2.bold())
+                    Text(detecting ? "Hearing you…" : status.title).font(.title2.bold())
                     if !heard.isEmpty { Text(verbatim: heard).font(.callout).opacity(0.8) }
                     if !response.isEmpty { Text(verbatim: response).font(.title3.weight(.medium)) }
                     if let saved, let memory, let item = memory.entries.first(where: { $0.id == saved }) {
@@ -136,6 +140,10 @@ struct OmniTalk: View {
                     }
                 }.frame(maxWidth: .infinity)
             }.scrollIndicators(.hidden)
+            if task != nil {
+                Text(continuous ? word("Mic on · Pause to finish. Speak to interrupt.") : word("Pause to finish. The mic reopens after the reply."))
+                    .font(.subheadline.weight(.medium))
+            }
             if mode == .video {
                 Text("Omni sees one frame per question. No video is saved.").font(.footnote).opacity(0.8)
             }
@@ -150,11 +158,10 @@ struct OmniTalk: View {
                     ProgressView().tint(.white)
                 } else if task == nil {
                     callControl("Resume", "mic.fill") { connect() }
-                } else if recorder.recording {
-                    callControl("Send now", "arrow.up") { recorder.stop() }
-                } else {
-                    callControl("Interrupt and speak", "waveform") { stop(again: true) }
-                        .disabled(status != .processing && status != .speaking)
+                } else if status == .processing || status == .speaking {
+                    callControl("Interrupt and speak", "waveform") {
+                        if continuous { interruptReply() } else { stop(again: true) }
+                    }
                 }
                 if task != nil {
                     callControl("Pause", "pause.fill") { stop() }
@@ -277,11 +284,7 @@ struct OmniTalk: View {
                         .buttonStyle(.borderedProminent)
                 } else {
                     HStack {
-                        if playback.interrupted {
-                            Button("Send now") { playback.sendInterruption() }
-                        } else if recorder.recording {
-                            Button("Send now") { recorder.stop() }
-                        } else if status == .processing || status == .speaking {
+                        if !playback.interrupted && (status == .processing || status == .speaking) {
                             Button("Interrupt and speak") { stop(again: true) }
                         }
                         Button("End", role: .destructive) { stop() }.buttonStyle(.borderedProminent)
@@ -307,11 +310,126 @@ struct OmniTalk: View {
             frame = nil
         }
         learning?.cancel()
+        turn?.cancel()
+        live.stop()
+        detecting = false
         restart = again
         task?.cancel()
         preparation?.cancel()
         recorder.cancel()
         playback.stop()
+    }
+
+    private func interruptReply() {
+        turn?.cancel()
+        turn = nil
+        learning?.cancel()
+        live.interrupt()
+        status = .listening
+    }
+
+    private func handsFree(_ input: AsyncStream<Data>) async throws {
+        guard var listener = CallSpeech(rate: live.rate) else { throw EngineError.unavailable }
+        status = .listening
+        defer { interruptReply(); live.stop() }
+        for await buffer in input {
+            try Task.checkCancellation()
+            let system = ProcessInfo.processInfo
+            guard live.running, phase != .background else { return }
+            if system.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue {
+                problem = word("Voice chat paused while this iPhone cools down.")
+                return
+            }
+            for event in listener.append(buffer, playing: live.playing) {
+                switch event {
+                case .began:
+                    interruptReply()
+                    problem = nil
+                    detecting = true
+                case .utterance(let samples):
+                    detecting = false
+                    status = .processing
+                    let rate = live.rate
+                    let picture = frame
+                    let timestamp = frameTime
+                    turn = Task {
+                        do {
+                            try Task.checkCancellation()
+                            let audio = try await media.resampleSpeech(samples, rate: rate)
+                            try Task.checkCancellation()
+                            try await answerTurn(audio, photo: picture, captured: timestamp, continuous: true)
+                            let start = ProcessInfo.processInfo.systemUptime
+                            while live.playing {
+                                try await Task.sleep(for: .milliseconds(30))
+                                if ProcessInfo.processInfo.systemUptime - start > 10 { throw EngineError.unavailable }
+                            }
+                        } catch is CancellationError { return }
+                        catch {
+                            guard !Task.isCancelled else { return }
+                            live.interrupt()
+                            problem = Failure(error).message
+                        }
+                        if !Task.isCancelled { status = .listening; turn = nil }
+                    }
+                }
+            }
+        }
+    }
+
+    private func answerTurn(_ audio: Data, photo: Data?, captured: TimeInterval, continuous: Bool) async throws {
+        let system = ProcessInfo.processInfo
+        heard = ""
+        response = ""
+        let folder = model.store.home(model.entry)
+        let pixels: Data
+        if mode == .video {
+            guard let frame = photo, system.systemUptime - captured < 2 else {
+                problem = word("Camera unavailable.")
+                return
+            }
+            pixels = try await media.downsample(frame, side: system.isLowPowerModeEnabled ? 192 : 256)
+        } else { pixels = Data() }
+        let transcript = try await session.transcribeTurn(on: model.engine, folder: folder, audio: audio, language: language)
+        try Task.checkCancellation()
+        heard = transcript
+        saved = nil
+        let explicit = PersonalMemory.requested(transcript)
+        if let explicit, let memory {
+            if memory.save(explicit) {
+                saved = memory.entries.first?.id
+                response = word("Saved in memory")
+            } else {
+                response = word("Check memory settings to save this preference.")
+            }
+        } else {
+            let answer = try await session.replyToTurn(on: model.engine, folder: folder,
+                text: memory?.prompt(transcript) ?? transcript, history: history, photo: pixels)
+            try Task.checkCancellation()
+            response = answer.text
+            history.removeFirst(answer.omitted)
+            history = Array((history + [[transcript, answer.text]]).suffix(6))
+        }
+        for try await part in session.voice(on: model.engine, folder: folder, text: String(response.prefix(80))) {
+            try Task.checkCancellation()
+            if continuous {
+                try live.speak(part)
+            } else {
+                if playback.interrupted { break }
+                try playback.enqueue(part, listen: duplex)
+            }
+            status = .speaking
+        }
+        if explicit == nil, let memory, memory.automatic,
+           !system.isLowPowerModeEnabled, system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
+           let candidate = PersonalMemory.candidate(transcript) {
+            let version = memory.revision
+            learning?.cancel()
+            learning = Task {
+                let accepted = try? await session.shouldRemember(candidate, on: model.engine, folder: folder)
+                guard accepted == true, !Task.isCancelled, phase == .active, memory.revision == version else { return }
+                if memory.save(candidate) { saved = memory.entries.first?.id }
+            }
+        }
     }
 
     private func start(continuing: Bool = false) {
@@ -336,6 +454,14 @@ struct OmniTalk: View {
                 if restart && phase == .active { start(continuing: true) }
             }
             do {
+                try Task.checkCancellation()
+                guard phase == .active else { return }
+                if mode != nil, let input = try? live.connect() {
+                    continuous = true
+                    defer { continuous = false; detecting = false }
+                    try await handsFree(input)
+                    return
+                }
                 var next: ReplyInterruption?
                 var pacing = AutomaticPacing()
                 while !Task.isCancelled {
@@ -369,54 +495,7 @@ struct OmniTalk: View {
                         }
                     }
                     try Task.checkCancellation()
-                    heard = ""
-                    response = ""
-                    let folder = model.store.home(model.entry)
-                    let pixels: Data
-                    if mode == .video {
-                        guard let frame, system.systemUptime - frameTime < 2 else {
-                            problem = word("Camera unavailable.")
-                            return
-                        }
-                        pixels = try await media.downsample(frame, side: system.isLowPowerModeEnabled ? 192 : 256)
-                    } else { pixels = Data() }
-                    let transcript = try await session.transcribeTurn(on: model.engine, folder: folder, audio: audio, language: language)
-                    try Task.checkCancellation()
-                    heard = transcript
-                    saved = nil
-                    let explicit = PersonalMemory.requested(transcript)
-                    if let explicit, let memory {
-                        if memory.save(explicit) {
-                            saved = memory.entries.first?.id
-                            response = word("Saved in memory")
-                        } else {
-                            response = word("Check memory settings to save this preference.")
-                        }
-                    } else {
-                        let answer = try await session.replyToTurn(on: model.engine, folder: folder,
-                            text: memory?.prompt(transcript) ?? transcript, history: history, photo: pixels)
-                        try Task.checkCancellation()
-                        response = answer.text
-                        history.removeFirst(answer.omitted)
-                        history = Array((history + [[transcript, answer.text]]).suffix(6))
-                    }
-                    for try await part in session.voice(on: model.engine, folder: folder, text: String(response.prefix(80))) {
-                        try Task.checkCancellation()
-                        if playback.interrupted { break }
-                        try playback.enqueue(part, listen: duplex)
-                        status = .speaking
-                    }
-                    if explicit == nil, let memory, memory.automatic,
-                       !system.isLowPowerModeEnabled, system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
-                       let candidate = PersonalMemory.candidate(transcript) {
-                        let version = memory.revision
-                        learning?.cancel()
-                        learning = Task {
-                            let accepted = try? await session.shouldRemember(candidate, on: model.engine, folder: folder)
-                            guard accepted == true, !Task.isCancelled, phase == .active, memory.revision == version else { return }
-                            if memory.save(candidate) { saved = memory.entries.first?.id }
-                        }
-                    }
+                    try await answerTurn(audio, photo: frame, captured: frameTime, continuous: false)
                     next = try await playback.drain()
                     if next != nil { continue }
                     try Task.checkCancellation()

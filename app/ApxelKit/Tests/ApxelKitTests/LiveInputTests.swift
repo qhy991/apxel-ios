@@ -75,3 +75,50 @@ private func pcm(_ sample: Float, _ frames: Int) -> Data {
     #expect(pacing.delay(thermal: .fair, lowPower: false, now: 231) == 1.2)
     #expect(pacing.delay(thermal: .serious, lowPower: true, now: 232) == nil)
 }
+
+@Test func liveSpeechWaitsForRealPausesAndRearms() throws {
+    var detector = try #require(CallSpeech(rate: 16000))
+    var events = [CallSpeech.Event]()
+    func feed(_ level: Float, _ milliseconds: Int, playing: Bool = false) {
+        events += detector.append(pcm(level, 16 * milliseconds), playing: playing)
+    }
+    for _ in 0..<15 { feed(0.011, 500) } // sustained background
+    #expect(events.isEmpty)
+    feed(0.22, 140)
+    feed(0.011, 360)
+    feed(0.09, 180)
+    feed(0.011, 540)
+    #expect(events.count == 1)
+    feed(0.011, 20)
+    #expect(events.count == 2)
+    guard case .utterance(let turn) = events.last else { Issue.record("no completed turn"); return }
+    #expect(turn.contains(pcm(0.22, 2000)))
+    #expect(turn.contains(pcm(0.09, 1600)))
+    feed(0, 300)
+    feed(0.2, 300)
+    feed(0, 600)
+    #expect(events.count == 4)
+}
+
+@Test func liveSpeechCanInterruptButRejectsShortClicksAndLowEcho() throws {
+    var detector = try #require(CallSpeech(rate: 48000))
+    for _ in 0..<300 { #expect(detector.append(pcm(0.014, 1024), playing: true).isEmpty) }
+    #expect(detector.append(pcm(0.8, 1920), playing: true).isEmpty)
+    #expect(detector.append(pcm(0, 9600), playing: true).isEmpty)
+    let events = detector.append(pcm(0.1, 12000), playing: true)
+    guard case .began = events.first else { Issue.record("missed interruption"); return }
+    #expect(detector.append(pcm(0, 30000), playing: false).count == 1)
+    #expect(CallSpeech(rate: .infinity) == nil)
+}
+
+@Test func liveSpeechHasBoundedTurnsAndPreservesBriefSpeech() throws {
+    var detector = try #require(CallSpeech(rate: 24000))
+    var lengths = [Int]()
+    for _ in 0..<31 {
+        for event in detector.append(pcm(0.15, 24000), playing: false) {
+            if case .utterance(let data) = event { lengths.append(data.count) }
+        }
+    }
+    #expect(lengths.count == 1)
+    #expect(lengths.first ?? 0 <= 30 * 24000 * 4)
+}

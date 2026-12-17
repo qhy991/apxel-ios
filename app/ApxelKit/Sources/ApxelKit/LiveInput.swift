@@ -126,3 +126,84 @@ public struct AutomaticPacing: Sendable {
         return max(baseline, 1.2 + extra)
     }
 }
+
+/// A running, bounded mono Float32 input. A turn closes on a relative fall
+/// in energy so a fan or traffic need not go completely quiet between turns.
+public struct CallSpeech: Sendable {
+    public enum Event: Sendable {
+        case began
+        case utterance(Data)
+    }
+
+    public let rate: Double
+    private let window: Int
+    private var pending = Data()
+    private var samples = Data()
+    private var floor: Float = -46
+    private var peak: Float = -90
+    private var voiced = 0
+    private var quiet = 0
+    private var active = false
+
+    public init?(rate: Double) {
+        guard (8000...96000).contains(rate) else { return nil }
+        self.rate = rate
+        window = Int(rate / 50) * MemoryLayout<Float>.size
+    }
+
+    public mutating func append(_ buffer: Data, playing: Bool) -> [Event] {
+        guard !buffer.isEmpty, buffer.count.isMultiple(of: 4), buffer.count <= window * 50 else { return [] }
+        pending.append(buffer)
+        var events: [Event] = []
+        while pending.count >= window {
+            let frame = pending.prefix(window)
+            let energy = frame.withUnsafeBytes { bytes -> Float in
+                var sum: Float = 0
+                for i in stride(from: 0, to: window, by: 4) {
+                    let value = bytes.loadUnaligned(fromByteOffset: i, as: Float.self)
+                    sum += value * value
+                }
+                return sum / Float(window / 4)
+            }
+            let db = energy.isFinite ? 10 * log10(max(energy, 1e-9)) : -90
+            samples.append(frame)
+            pending.removeFirst(window)
+            if !active {
+                // Preserve 360 ms of pre-roll, including the onset detector's windows.
+                if samples.count > 18 * window { samples.removeFirst(window) }
+                let gate = max(playing ? -32 : -48, min(-26, floor + 10))
+                if db > gate {
+                    voiced += 1
+                    peak = max(peak, db)
+                } else {
+                    voiced = 0
+                    peak = -90
+                    if !playing { floor += (max(-80, db) - floor) * 0.08 }
+                }
+                if voiced >= (playing ? 9 : 5) {
+                    active = true
+                    events.append(.began)
+                }
+            } else {
+                let gate = min(-28, max(-53, floor + 6, peak - 14))
+                if db < gate {
+                    quiet += 1
+                } else {
+                    peak = max(peak - 0.12, db)
+                    quiet = 0
+                }
+                // Keep 120 ms of trailing audio for ASR, but omit most of the wait.
+                if quiet >= 28 || samples.count >= window * 1499 {
+                    let tail = max(0, quiet - 6) * window
+                    events.append(.utterance(Data(samples.dropLast(tail))))
+                    samples = Data()
+                    active = false
+                    voiced = 0
+                    peak = -90
+                    quiet = 0
+                }
+            }
+        }
+        return events
+    }
+}

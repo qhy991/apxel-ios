@@ -13,11 +13,17 @@ final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let channel = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(1))
     var frames: AsyncStream<Data> { channel.stream }
 
-    private var front = false
+    private var rotation: AVCaptureDevice.RotationCoordinator?
+    private var observation: NSKeyValueObservation?
+    private var connection: AVCaptureConnection?
+
+    private func rotate(_ angle: CGFloat) {
+        guard let connection, connection.isVideoRotationAngleSupported(angle) else { return }
+        connection.videoRotationAngle = angle
+    }
 
     func start(front: Bool = false) {
         queue.async { [self] in
-            self.front = front
             capture.automaticallyConfiguresApplicationAudioSession = false
             let output = AVCaptureVideoDataOutput()
             capture.sessionPreset = .vga640x480
@@ -29,6 +35,19 @@ final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             output.alwaysDiscardsLateVideoFrames = true
             output.setSampleBufferDelegate(self, queue: queue)
             capture.addOutput(output)
+            guard let link = output.connection(with: .video) else { channel.continuation.finish(); return }
+            connection = link
+            if link.isVideoMirroringSupported {
+                link.automaticallyAdjustsVideoMirroring = false
+                link.isVideoMirrored = false
+            }
+            let coordinator = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil)
+            rotation = coordinator
+            rotate(coordinator.videoRotationAngleForHorizonLevelCapture)
+            observation = coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { [weak self] _, update in
+                guard let angle = update.newValue else { return }
+                self?.queue.async { [weak self] in self?.rotate(angle) }
+            }
             capture.startRunning()
             if !capture.isRunning { channel.continuation.finish() }
         }
@@ -36,6 +55,10 @@ final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     func stop() {
         queue.async { [self] in
+            observation?.invalidate()
+            observation = nil
+            rotation = nil
+            connection = nil
             capture.stopRunning()
             channel.continuation.finish()
         }
@@ -47,7 +70,7 @@ final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         guard now - last >= 0.2, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         last = now
         // Feed upright, unmirrored pixels to the model. Mirror only the selfie preview.
-        let image = CIImage(cvPixelBuffer: buffer).oriented(front ? .left : .right)
+        let image = CIImage(cvPixelBuffer: buffer)
         if let data = context.jpegRepresentation(of: image, colorSpace: CGColorSpaceCreateDeviceRGB()) {
             channel.continuation.yield(data)
         }

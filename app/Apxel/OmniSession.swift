@@ -342,13 +342,10 @@ final class OmniPlayback {
     private var microphone: Task<Void, Never>?
     private var capture: ReplyInterruption?
     private(set) var interrupted = false
-    private var sendEarly = false
-
-    func sendInterruption() { if interrupted { sendEarly = true } }
 
     // Audio callbacks run on the render thread. Copy only the mono channel
     // here. All state changes, metering and player operations run on MainActor.
-    private nonisolated static func tap(_ receive: @escaping @Sendable (Data) -> Void) -> AVAudioNodeTapBlock {
+    fileprivate nonisolated static func tap(_ receive: @escaping @Sendable (Data) -> Void) -> AVAudioNodeTapBlock {
         { buffer, _ in
             guard let channel = buffer.floatChannelData?[0] else { return }
             receive(Data(bytes: channel, count: Int(buffer.frameLength) * 4))
@@ -433,7 +430,7 @@ final class OmniPlayback {
         finish()
         while isPlaying {
             try Task.checkCancellation()
-            if interrupted, let capture, capture.finished || sendEarly {
+            if interrupted, let capture, capture.finished {
                 stop()
                 return capture
             }
@@ -451,7 +448,6 @@ final class OmniPlayback {
         pending = 0
         complete = false
         interrupted = false
-        sendEarly = false
         microphone?.cancel()
         microphone = nil
         if capture != nil { audio?.inputNode.removeTap(onBus: 0) }
@@ -475,5 +471,87 @@ extension OmniMedia {
             try file.write(from: buffer)
         }
         return try prepareAudio(temp)
+    }
+}
+
+/// Keep one echo-cancelled input and output route for the lifetime of a call.
+/// No audio session transitions between user speech, inference and playback.
+@MainActor
+final class CallAudio {
+    private var engine: AVAudioEngine?
+    private var player: AVAudioPlayerNode?
+    private var stream: AsyncStream<Data>.Continuation?
+    private var generation = 0
+    private var pending = 0
+    private var tail: TimeInterval = 0
+    private(set) var rate = 0.0
+    var playing: Bool { pending > 0 || ProcessInfo.processInfo.systemUptime < tail }
+    var running: Bool { engine?.isRunning == true }
+
+    func connect() throws -> AsyncStream<Data> {
+        let session = AVAudioSession.sharedInstance()
+        let audio = AVAudioEngine()
+        do {
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            try session.setActive(true)
+            engine = audio
+            let input = audio.inputNode
+            try input.setVoiceProcessingEnabled(true)
+            let format = input.outputFormat(forBus: 0)
+            guard input.isVoiceProcessingEnabled, format.channelCount > 0, !format.isInterleaved,
+                  format.commonFormat == .pcmFormatFloat32, (8000...96000).contains(format.sampleRate),
+                  let speech = AVAudioFormat(standardFormatWithSampleRate: 24000, channels: 1) else {
+                throw EngineError.unavailable
+            }
+            rate = format.sampleRate
+            let (data, sink) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(24))
+            input.installTap(onBus: 0, bufferSize: 1024, format: nil, block: OmniPlayback.tap { sink.yield($0) })
+            stream = sink
+            let node = AVAudioPlayerNode()
+            audio.attach(node)
+            audio.connect(node, to: audio.mainMixerNode, format: speech)
+            player = node
+            try audio.start()
+            return data
+        } catch {
+            stop()
+            throw error
+        }
+    }
+
+    func speak(_ data: Data) throws {
+        guard running, let player else { throw EngineError.unavailable }
+        let buffer = try OmniPlayback.buffer(data)
+        let ticket = generation
+        pending += 1
+        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.generation == ticket else { return }
+                self.pending -= 1
+                if self.pending == 0 { self.tail = ProcessInfo.processInfo.systemUptime + 0.12 }
+            }
+        }
+        if !player.isPlaying { player.play() }
+    }
+
+    func interrupt() {
+        generation &+= 1
+        if player?.isPlaying == true { player?.stop() }
+        pending = 0
+        tail = 0
+    }
+
+    func stop() {
+        interrupt()
+        guard let engine else { return }
+        if let stream {
+            stream.finish()
+            engine.inputNode.removeTap(onBus: 0)
+        }
+        stream = nil
+        engine.stop()
+        player = nil
+        self.engine = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }
