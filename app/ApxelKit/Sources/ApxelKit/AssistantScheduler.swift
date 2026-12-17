@@ -10,6 +10,14 @@ public enum AssistantWork: Sendable, Equatable {
 public enum AssistantRouting {
     public static let planners = [ModelManifest.botPsy, ModelManifest.miniCPM5_2B, ModelManifest.qwen3_06B, ModelManifest.miniCPM5_15B]
 
+    /// Keep only an already open, history-free planner. Reserve room for a cold
+    /// Whisper load and its working buffers even if its short-lived cache expires.
+    static func canRetainPlanner(open: ModelEntry?, selected: ModelEntry?, speech: ModelEntry,
+                                 hasHistory: Bool, constrained: Bool, availableBytes: Int) -> Bool {
+        open == ModelManifest.botPsy && open == selected && speech == ModelManifest.whisperLargeV3Turbo &&
+            !hasHistory && !constrained && availableBytes >= (2560 << 20)
+    }
+
     public static func select(_ work: AssistantWork, installed: [ModelEntry], preferred: String?,
                               warm: String?, constrained: Bool, planner: String? = nil) -> ModelEntry? {
         func first(_ entries: [ModelEntry]) -> ModelEntry? {
@@ -37,7 +45,7 @@ public enum AssistantRouting {
     }
 }
 
-/// Owns a single assistant engine. A model switch frees its predecessor on that engine's owner thread.
+/// Owns one chat handle. Whisper can run sequentially on its thread in a separate auxiliary slot.
 /// Planner prompts, mail text, and the interactive chat must never share conversation history.
 @Observable @MainActor
 public final class AssistantScheduler {
@@ -82,15 +90,32 @@ public final class AssistantScheduler {
         current = nil
     }
 
+    public func releaseConstrainedPlanner() {
+        if constrained, current?.entry == ModelManifest.botPsy, current?.messages.isEmpty == true { release() }
+    }
+
+    public func prepareForVoice(speech: ModelEntry, useAgent: Bool, availableBytes: Int) {
+        guard work == nil, let current else { return }
+        let keep = AssistantRouting.canRetainPlanner(
+            open: current.isOpen ? current.entry : nil, selected: useAgent ? selected(for: .planning) : nil,
+            speech: speech, hasHistory: !current.messages.isEmpty, constrained: constrained,
+            availableBytes: availableBytes)
+        if !keep || current.failure != nil { release() }
+    }
+
+    public func finishVoice(availableBytes: Int) {
+        if constrained || availableBytes < (768 << 20) { release() }
+    }
+
     public func cancel() {
         epoch &+= 1
         current?.stop()
         release()
     }
 
-    public func generate(_ request: PlannerRequest, for job: AssistantWork) async throws -> String {
+    public func generate(_ request: PlannerRequest, for job: AssistantWork, spoken: Bool = false) async throws -> String {
         guard job == .planning else { throw EngineError.unavailable }
-        return try await run(request.prompt, for: job, request: request)
+        return try await run(request.prompt, for: job, request: request, spoken: spoken)
     }
 
     public func generate(_ prompt: String, for job: AssistantWork) async throws -> String {
@@ -125,13 +150,14 @@ public final class AssistantScheduler {
         return (selectedIDs, incomplete)
     }
 
-    private func run(_ prompt: @autoclosure () -> String, for job: AssistantWork, request: PlannerRequest?) async throws -> String {
+    private func run(_ prompt: @autoclosure () -> String, for job: AssistantWork,
+                     request: PlannerRequest?, spoken: Bool = false) async throws -> String {
         try Task.checkCancellation()
         guard job != .transcription, work == nil, let store, let entry = selected(for: job) else {
             throw EngineError.unavailable
         }
         let native = entry == ModelManifest.botPsy ? request : nil
-        let tools = try native?.schema()
+        let tools = try native?.schema(spoken: spoken)
         if current?.entry != entry {
             release()
             let next = ApxelModel(engine: engine, store: store, entry: entry)

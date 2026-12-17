@@ -91,7 +91,7 @@ public struct AssistantPlanner: Sendable {
         self.calendar = calendar
     }
 
-    private static let day = #"(?:大后天|后天|明天|明日|今天|今日|今晚|明晚|(?:下|本|这)?(?:周|星期)[一二三四五六日天]|tomorrow|today)"#
+    private static let day = #"(?:大后天|后天|明天|明日|今天|今日|今晚|明晚|今早|明早|(?:下|本|这)?(?:周|星期)[一二三四五六日天]|tomorrow|today)"#
     private static let absoluteDay = #"(?<![\d:：])(?:([0-9]{4})[-/年])?([0-9]{1,2})[月/-]([0-9]{1,2})(?:日|号)?(?![\d:：])"#
     private static let timeRange = #"(?<!\d)([0-9]{1,2})[:：]([0-9]{2})\s*[-–—~至到]\s*([0-9]{1,2})[:：]([0-9]{2})(?!\d)"#
     private static let period = #"(?:早上|上午|中午|下午|晚上|凌晨|morning|afternoon|evening)"#
@@ -202,7 +202,12 @@ public struct AssistantPlanner: Sendable {
         let alarm = advance.flatMap { duration($0[1]) }
         if length != nil && minutes == nil || advance != nil && alarm == nil { return .clarify }
         let day = main.capture(Self.day)?.first ?? ""
-        let period = main.capture(Self.period)?.first ?? (day.contains("晚") ? "晚上" : "")
+        let impliedPeriod = switch day {
+        case "今晚", "明晚": "晚上"
+        case "今早", "明早": "早上"
+        default: ""
+        }
+        let period = main.capture(Self.period)?.first ?? impliedPeriod
         if tool == nil, !prep, var d = draft, day.isEmpty, absolute == nil, !text.has("新建|另外|再建") {
             if let alarm, !main.has(Self.clock) {
                 d.alert = alarm

@@ -24,6 +24,24 @@ struct PlannerRequestTests {
         #expect(expense.decode(call("total")).flatMap(ExpenseQuery.decode) == .total)
     }
 
+    @Test func speechOnlyReordersScheduleTools() throws {
+        let command = PlannerRequest.schedule("明天下午三点提醒我去开会。")
+        func definitions(_ spoken: Bool) throws -> [NSDictionary] {
+            let data = Data(try command.schema(spoken: spoken).utf8)
+            return try #require(JSONSerialization.jsonObject(with: data) as? [NSDictionary])
+        }
+        let typed = try definitions(false)
+        let voice = try definitions(true)
+        #expect(voice.count == typed.count && Set(voice) == Set(typed))
+        let names = voice.compactMap { ($0["function"] as? NSDictionary)?["name"] as? String }
+        #expect(names.prefix(3) == ["remind", "block", "event"])
+        #expect(try PlannerRequest.schedule("另一条语音").schema(spoken: true) == command.schema(spoken: true))
+        let booking = PlannerRequest.booking("最早", early: .distantPast, late: .distantFuture, calendar: .current)
+        for request in [booking, .expense("总支出")] {
+            #expect(try request.schema(spoken: true) == request.schema())
+        }
+    }
+
     @Test func definitionsContainNoRequests() throws {
         let a = PlannerRequest.schedule("private calendar title")
         let b = PlannerRequest.schedule("another private title")
@@ -107,6 +125,25 @@ struct PlannerRequestTests {
         #expect(route(.planning, b.id, constrained: true) == q)
         #expect(route(.mail, b.id) == q)
         #expect(route(.conversation, b.id) == q)
+    }
+
+    @Test func voiceReuseRequiresTheSelectedEmptyPlannerAndRoomForWhisper() {
+        func keep(open: ModelEntry? = ModelManifest.botPsy, selected: ModelEntry? = ModelManifest.botPsy,
+                  speech: ModelEntry = ModelManifest.whisperLargeV3Turbo, history: Bool = false,
+                  constrained: Bool = false, bytes: Int = 2560 << 20) -> Bool {
+            AssistantRouting.canRetainPlanner(open: open, selected: selected, speech: speech,
+                hasHistory: history, constrained: constrained, availableBytes: bytes)
+        }
+        #expect(keep())
+        #expect(!keep(open: nil))
+        #expect(!keep(selected: nil))
+        #expect(!keep(selected: ModelManifest.qwen3_06B))
+        #expect(!keep(open: ModelManifest.miniCPM5_2B, selected: ModelManifest.miniCPM5_2B))
+        #expect(!keep(speech: ModelManifest.lfm3Omni))
+        #expect(!keep(history: true))
+        #expect(!keep(constrained: true))
+        #expect(!keep(bytes: (2560 << 20) - 1))
+        #expect(!keep(bytes: 0))
     }
 
     @Test func visualReviewCanOnlyCorroborateOCR() {

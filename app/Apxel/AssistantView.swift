@@ -2,6 +2,7 @@ import ApxelKit
 import AVFoundation
 import PhotosUI
 import SwiftUI
+import os
 
 struct AssistantView: View {
     let session: AssistantSession
@@ -152,6 +153,12 @@ struct AssistantView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             scheduler.release()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
+            scheduler.releaseConstrainedPlanner()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            scheduler.releaseConstrainedPlanner()
         }
     }
 
@@ -569,7 +576,6 @@ struct AssistantView: View {
         voice.begin()
         working = true
         message = ""
-        scheduler.release()
         let plan = agentEnabled
         mediaJob = Task {
             var command: String?
@@ -578,7 +584,7 @@ struct AssistantView: View {
                 working = false
                 mediaJob = nil
                 if let command, !Task.isCancelled, phase == .active {
-                    send(command, useAgent: plan)
+                    send(command, useAgent: plan, spoken: true)
                 }
             }
             guard !Task.isCancelled else { return }
@@ -593,6 +599,9 @@ struct AssistantView: View {
                 message = word("Recording stopped before release. Nothing sent.")
                 return
             }
+            // A cancelled hold needs no model switch. Check headroom only on release.
+            scheduler.prepareForVoice(speech: model.entry, useAgent: plan, availableBytes: os_proc_available_memory())
+            defer { scheduler.finishVoice(availableBytes: os_proc_available_memory()) }
             do {
                 let transcript = try await media.readCommand(file, engine: scheduler.engine, store: model.store, entry: model.entry)
                 try Task.checkCancellation()
@@ -660,11 +669,11 @@ struct AssistantView: View {
         session.review(ScheduleDraft(kind: kind, title: "", start: start ?? next))
     }
 
-    private var resolve: AssistantSession.Resolver {
+    private func resolver(spoken: Bool = false) -> AssistantSession.Resolver {
         { prompt in
             planningTurns += 1
             defer { planningMillis += Int((scheduler.lastSeconds ?? 0) * 1000) }
-            return try await scheduler.generate(prompt, for: .planning)
+            return try await scheduler.generate(prompt, for: .planning, spoken: spoken)
         }
     }
 
@@ -673,7 +682,7 @@ struct AssistantView: View {
         working = true
         conversationJob = Task {
             defer { working = false; conversationJob = nil }
-            await session.acceptProposal(action, resolve: resolve)
+            await session.acceptProposal(action, resolve: resolver())
             if !Task.isCancelled { updateRoute() }
         }
     }
@@ -703,7 +712,7 @@ struct AssistantView: View {
         }
     }
 
-    private func send(_ value: String, useAgent: Bool = false, meeting: AssistantReceipt? = nil) {
+    private func send(_ value: String, useAgent: Bool = false, spoken: Bool = false, meeting: AssistantReceipt? = nil) {
         guard !busy else { return }
         input = ""
         keyboardMode = false
@@ -721,7 +730,7 @@ struct AssistantView: View {
         working = true
         conversationJob = Task {
             defer { working = false; conversationJob = nil }
-            await session.submit(value, autoRead: plan && AssistantCalendar.canRead, resolve: plan ? resolve : nil)
+            await session.submit(value, autoRead: plan && AssistantCalendar.canRead, resolve: plan ? resolver(spoken: spoken) : nil)
             guard !Task.isCancelled else { return }
             updateRoute()
             if plan, session.tool == nil, session.output == .review {

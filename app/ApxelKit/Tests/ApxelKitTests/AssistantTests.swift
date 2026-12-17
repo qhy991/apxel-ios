@@ -49,6 +49,23 @@ struct AssistantTests {
         AgendaItem(id: id, title: id, interval: DateInterval(start: date(17, start), end: date(17, end)), busy: busy)
     }
 
+    @Test func abbreviatedMorningsUseTheRequestedCalendarDay() throws {
+        let command = "明早八点提醒我带伞。"
+        let call = try #require(AssistantToolCall.decode(#"{"tool":"remind","title":"带伞"}"#, request: command))
+        let late = date(31, 23, 55)
+        guard case .review(let draft) = planner.plan(command, now: late, toolCall: call) else {
+            Issue.record("Expected a reminder draft")
+            return
+        }
+        #expect(draft.kind == .reminder && draft.title == "带伞" && !draft.needsTime)
+        #expect(draft.start == calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 8)))
+        #expect(planner.plan("今早有什么安排？", now: now) ==
+                .agenda(DateInterval(start: date(16, 8), end: date(16, 12))))
+        #expect(planner.plan("明早有空吗？", now: now) ==
+                .availability(DateInterval(start: date(17, 8), end: date(17, 12)), minutes: 60))
+        #expect(planner.plan("明早或后天八点提醒我带伞", now: now) == .clarify)
+    }
+
     @Test func agendaAndAvailability() {
         let today = DateInterval(start: date(16, 0), end: date(17, 0))
         for question in ["今天有什么会？", "我今天有哪些安排？", "Today's agenda"] {

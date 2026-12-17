@@ -47,13 +47,19 @@ public enum PlannerRequest: Sendable {
         }
     }
 
-    private static let scheduleFunctions = [
+    private static let calendarQueries = [
         ("agenda", "列出已有的日程或会议。"),
         ("free", "只查询何时有空、是否忙。没有具体任务时使用。"),
         ("prep", "安排会前准备时间，包括给多场会议分别预留准备时间。"),
+    ]
+    private static let calendarDrafts = [
         ("block", "为某个具体任务找空档或抽时间。没有指定几点开始。"),
         ("event", "在指定的几点几分安排日程，例如下午两点开会、晚上六点聚餐。"),
+    ]
+    private static let reminders = [
         ("remind", "创建提醒。例如叫我买牛奶、提醒我看书、别忘了办事。"),
+    ]
+    private static let otherFunctions = [
         ("mail", "撰写邮件草稿。"),
         ("chat", "一般聊天、解释、翻译、否定执行以及其他无需调用业务工具的请求。"),
     ]
@@ -75,13 +81,19 @@ public enum PlannerRequest: Sendable {
 
     // Each tool list is independent of input. Cache only the definitions,
     // never the user request or selected calendar slots.
-    private static let scheduleSchema = Result { try encodedTools(scheduleFunctions) }
+    private static let scheduleSchema = Result {
+        try encodedTools(calendarQueries + calendarDrafts + reminders + otherFunctions)
+    }
+    // For direct speech, put draft tools first. Keep the same definitions and validation.
+    private static let speechSchema = Result {
+        try encodedTools(reminders + calendarDrafts + calendarQueries + otherFunctions)
+    }
     private static let expenseSchema = Result { try encodedTools(expenseFunctions) }
     private static let bookingSchema = Result { try encodedTools(bookingFunctions) }
 
-    func schema() throws -> String {
+    func schema(spoken: Bool = false) throws -> String {
         switch self {
-        case .schedule: try Self.scheduleSchema.get()
+        case .schedule: try (spoken ? Self.speechSchema : Self.scheduleSchema).get()
         case .expense: try Self.expenseSchema.get()
         case .booking: try Self.bookingSchema.get()
         }
