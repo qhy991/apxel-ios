@@ -47,6 +47,27 @@ Apxel 是一款用 SwiftUI 开发的本地推理应用，支持 iOS 17.4 及以�
 - 确认偏好变化时可保留旧记忆或接受新说法。手动保存的偏好不会被复盘自动改写。左滑删除摘要不会删除独立保存的偏好，删除偏好会一并移除引用。清空全部记忆会同时清除摘要。
 - 助手与通话按问题匹配历史摘录和偏好，回答时最多引用三条。不会把记忆直接传给日历写入、邮件发送、快捷指令或天气请求。复盘可能因设备过热、低电量、切换应用或缺少模型而跳过。离开应用会丢弃尚未保存的任务输入，无法保证每次交互都保留记录。
 
+### 按语义查找记忆
+
+启用长期记忆后，试着保存「我不太喜欢在人多的地方工作」，再问「附近有没有适合我办公的咖啡馆？」。即使措辞不同，这条偏好也有机会进入回答上下文。检索结合关键词、向量相似度、提及次数和新近程度，结果可能有误。中文和英文分别检索。默认使用设备可用的 [Apple 句向量](https://developer.apple.com/documentation/naturallanguage/nlembedding/sentenceembedding%28for%3A%29)。系统模型不可用、低电量模式或设备严重发热时，仍可按关键词查找。
+
+SQLite 仅缓存已保存的偏好和已启用复盘中的项目摘录向量，查询向量不入库。首次使用每次查询最多补建 12 条，旧记忆可能需要几次查询才能全部覆盖。修改或删除内容时同步清除旧向量，关闭记忆保留已有数据。清空记忆会同时删除摘要和索引。
+
+**可选的中文 Core ML 模型**。按下方真机教程准备好开发环境、签名变量和依赖后，在仓库根目录执行以下命令。脚本校验 [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) 的固定版本及词表，生成约 45 MiB 的 FP16 资源。中文使用前 62 个 WordPiece，另留两个特殊标记。Core ML 可在 CPU 和神经网络引擎之间调度。模型随开发版签名安装，应用不会自行下载。每次构建需传入 MEMORY_ENCODER，省略即可恢复系统方案。
+
+~~~
+python3 -m venv .build/memory-env
+.build/memory-env/bin/pip install 'coremltools==9.0' numpy
+src=.build/bge-small-zh
+mkdir -p "$src"
+rev=7999e1d3359715c523056ef9478215996d62a620
+for f in model.safetensors vocab.txt; do
+  curl -fL "https://huggingface.co/BAAI/bge-small-zh-v1.5/resolve/$rev/$f" -o "$src/$f"
+done
+.build/memory-env/bin/python scripts/memory_encoder.py "$src" .build/memory-encoder
+MEMORY_ENCODER="$PWD/.build/memory-encoder" ./scripts/build.sh ios
+~~~
+
 ## 主动提醒
 
 在「助手」右上角点铃铛。两个开关默认关闭，开启时请允许系统通知。需要已安装的 BotPsy。低电量模式、设备温度过高或模型不可用时暂停判断。

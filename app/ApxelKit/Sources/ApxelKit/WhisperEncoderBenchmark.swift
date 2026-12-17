@@ -34,7 +34,7 @@ public actor WhisperEncoderBenchmark {
 
     private let log = OSSignposter(subsystem: "org.apxel.inference", category: "WhisperEncoder")
 
-    private func plan(_ url: URL, units: MLComputeUnits) async throws -> [String: Int] {
+    static func plan(_ url: URL, units: MLComputeUnits) async throws -> [String: Int] {
         let config = MLModelConfiguration()
         config.computeUnits = units
         let plan = try await MLComputePlan.load(contentsOf: url, configuration: config)
@@ -258,7 +258,7 @@ public actor WhisperEncoderBenchmark {
         let count = durations.count
         // Plan generation can take minutes. Keep it optional and outside the timed workload.
         try Task.checkCancellation()
-        let devices = inspect ? try await plan(compiled, units: units) : nil
+        let devices = inspect ? try await Self.plan(compiled, units: units) : nil
         return Report(configuration: mode, aneAvailable: hasANE, positions: steps, plannedOperations: devices,
                       relativeL2: error.total, recordingPositions: split,
                       recordingRelativeL2: error.recording, paddingRelativeL2: error.padding,

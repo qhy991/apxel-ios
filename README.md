@@ -47,6 +47,27 @@ Install Omni, open Assistant → Long-term memory and turn on both memory and Re
 - For manual memories, choose whether to keep the original or accept a correction. Swipe to delete a review without removing independent preferences. Deleting a preference removes its references. Clearing all memories also removes reviews.
 - Assistant chat and calls retrieve up to three relevant preferences and excerpts. Calendar writes, mail delivery, shortcuts and weather requests receive no memory context. Heat, low power, leaving the app or an unavailable model can interrupt reviews. Unsaved task inputs are discarded on backgrounding.
 
+### Semantic memory search
+
+Save “I dislike working in crowded places” and ask “Find a café where I can work.” Search can match the preference even with different wording. Ranking combines keyword overlap, vector similarity, repetition and recency. Matches can be wrong. Chinese and English use separate vector spaces. The default build uses [Apple sentence embeddings](https://developer.apple.com/documentation/naturallanguage/nlembedding/sentenceembedding%28for%3A%29) when available. Keyword lookup remains available in Low Power Mode, under serious thermal pressure or without an encoder.
+
+SQLite caches vectors for saved preferences and project excerpts from enabled reviews. Query vectors stay in memory. Each lookup fills up to 12 missing entries, so older memories may take several queries to index. Edits and deletions invalidate associated vectors. Disabling memory keeps existing data. Clearing memory also deletes summaries and the index.
+
+**Optional Chinese Core ML encoder**. Complete the device setup below including dependencies and signing variables, then run these commands at the repository root. The converter checks the pinned [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) weights and vocabulary and produces about 45 MiB of FP16 assets. Chinese input uses the first 62 WordPieces plus two special tokens. Core ML can schedule work on CPU and Neural Engine. The app includes these assets at signing time and never downloads them. Pass MEMORY_ENCODER on each build or omit it to return to the system encoder.
+
+~~~
+python3 -m venv .build/memory-env
+.build/memory-env/bin/pip install 'coremltools==9.0' numpy
+src=.build/bge-small-zh
+mkdir -p "$src"
+rev=7999e1d3359715c523056ef9478215996d62a620
+for f in model.safetensors vocab.txt; do
+  curl -fL "https://huggingface.co/BAAI/bge-small-zh-v1.5/resolve/$rev/$f" -o "$src/$f"
+done
+.build/memory-env/bin/python scripts/memory_encoder.py "$src" .build/memory-encoder
+MEMORY_ENCODER="$PWD/.build/memory-encoder" ./scripts/build.sh ios
+~~~
+
 ## Proactive alerts
 
 Tap the bell in Assistant. Both options start off and require notification permission and a local BotPsy installation. Decisions pause in Low Power Mode, under thermal pressure or when the model is unavailable.

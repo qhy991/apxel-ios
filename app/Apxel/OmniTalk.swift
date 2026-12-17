@@ -403,8 +403,10 @@ struct OmniTalk: View {
                 response = word("Check memory settings to save this preference.")
             }
         } else {
+            let prompt = await memory?.personalizedPrompt(transcript) ?? transcript
+            try Task.checkCancellation()
             let answer = try await session.replyToTurn(on: model.engine, folder: folder,
-                text: memory?.prompt(transcript) ?? transcript, history: history, photo: pixels)
+                text: prompt, history: history, photo: pixels)
             try Task.checkCancellation()
             response = answer.text
             history.removeFirst(answer.omitted)

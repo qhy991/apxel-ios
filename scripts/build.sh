@@ -28,6 +28,12 @@ case "${1:-sim}" in
             -allowProvisioningUpdates DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" APXEL_LIBAPXRUN="$library" build
         cp "$MLX_ROOT/lib/mlx.metallib" "$app/"
+        # A previous incremental build may have included the optional encoder.
+        rm -rf "$app/MemoryEncoder"
+        if [[ -n "${MEMORY_ENCODER:-}" ]]; then
+            mkdir "$app/MemoryEncoder"
+            cp -R "$MEMORY_ENCODER"/{words.bin,vocab.txt,MemoryEncoder.mlmodelc} "$app/MemoryEncoder/"
+        fi
         identity=$(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Apple Development: .*\)$/\1/p')
         [[ -n "$identity" ]] || { echo "Missing development signing identity" >&2; exit 1; }
         codesign -d --entitlements - --xml "$app" > "$out/entitlements.plist"

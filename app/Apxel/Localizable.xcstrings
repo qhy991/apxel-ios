@@ -8856,13 +8856,13 @@
         }
       }
     },
-    "On this device only. Assistant chat and Omni calls can use up to three saved preferences per reply. Turning memory off pauses saving and recall.": {
+    "Chat and Omni calls match keywords and meaning on this device. Each reply can use up to three memories. Turning memory off pauses saving and recall.": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "记忆仅保存在本机。助手聊天和 Omni 通话每次回答最多参考三条偏好。关闭后暂停保存和使用，已有记忆仍可删除。"
+            "value": "助手聊天和 Omni 通话在本机按关键词和语义查找记忆，每次回答最多参考三条。关闭后暂停保存和使用，已有记忆仍可删除。"
           }
         }
       }

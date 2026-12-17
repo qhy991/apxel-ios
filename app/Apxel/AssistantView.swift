@@ -154,6 +154,13 @@ struct AssistantView: View {
         .sheet(isPresented: $showMemory) {
             MemorySettings(store: memory, initial: suggestedFact, status: reviews.status)
         }
+        .task(id: phase == .active && memory.enabled && !memory.entries.isEmpty) {
+            if phase == .active && memory.enabled && !memory.entries.isEmpty {
+                await memory.prepareRetrieval()
+            } else {
+                await memory.releaseRetrieval()
+            }
+        }
         .task(id: reviewTicket) {
             guard reviewTicket != nil else { return }
             await reviews.process(memory, model: omni)
@@ -877,7 +884,9 @@ struct AssistantView: View {
             }
             guard scheduler.selected(for: .conversation) != nil else { return }
             do {
-                reply = try await scheduler.generate(eligible ? memory.prompt(value) : value, for: .conversation)
+                let prompt = eligible ? await memory.personalizedPrompt(value) : value
+                try Task.checkCancellation()
+                reply = try await scheduler.generate(prompt, for: .conversation)
                 if eligible && !Task.isCancelled && !reply.isEmpty { reviews.append(.message(value), to: memory) }
             } catch is CancellationError {
                 return

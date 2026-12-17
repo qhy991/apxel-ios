@@ -65,6 +65,7 @@ public struct PersonalMemory: Identifiable, Codable, Equatable, Sendable {
 public final class MemoryStore {
     private var book = MemoryBook()
     private var unreadable = false
+    private let semantic = SemanticMemory()
     private let database: MemoryDatabase
     public private(set) var failed = false
     public private(set) var revision = 0
@@ -208,11 +209,18 @@ public final class MemoryStore {
     }
 
     public func recall(_ question: String) -> [PersonalMemory] {
+        recall(question, matches: .init())
+    }
+
+    func recall(_ question: String, matches: SemanticMemory.Result) -> [PersonalMemory] {
         guard enabled else { return [] }
         let terms = PersonalMemory.terms(String(question.prefix(400)))
-        return entries.enumerated().map { index, item in
+        return entries.enumerated().compactMap { index, item -> (PersonalMemory, Int)? in
             let overlap = terms.intersection(PersonalMemory.terms(item.text)).count
-            return (item, overlap * 1000 + min(5, item.mentions) * 10 - index)
+            let score = matches.scores[.init(id: item.id, slot: -1)] ?? 0
+            guard overlap > 0 || score > 0 || matches.encoder == "lexical" else { return nil }
+            let relevance = overlap * 1000 + Int(score * 900) + (score > 0 ? 150 : 0)
+            return (item, relevance + min(5, item.mentions) * 10 - index)
         }.sorted { $0.1 > $1.1 }.prefix(3).map(\.0)
     }
 
@@ -226,8 +234,12 @@ public final class MemoryStore {
     }
 
     public func context(_ query: String) -> [String] {
+        context(query, matches: .init())
+    }
+
+    private func context(_ query: String, matches: SemanticMemory.Result) -> [String] {
         guard enabled else { return [] }
-        var facts = recall(query).map(\.text)
+        var facts = recall(query, matches: matches).map(\.text)
         guard reflecting else { return facts }
         let chinese = !query.allSatisfy(\.isASCII)
         let followUp = query.firstMatch(of: #/(?i)上次|之前|继续|昨天|记得|last time|yesterday|continue|previous/#) != nil
@@ -235,7 +247,7 @@ public final class MemoryStore {
         var note: String?
         let project = query.firstMatch(of: #/(?i)项目|进度|project|progress/#) != nil
         for summary in summaries {
-            for line in summary.lines.reversed() {
+            for (slot, line) in summary.lines.enumerated().reversed() {
                 let topic: String
                 let preferred: Bool
                 switch line {
@@ -247,8 +259,10 @@ public final class MemoryStore {
                     preferred = false
                 default: continue
                 }
-                let matches = MemoryReflection.related(topic, query)
-                let score = (matches ? 4 : 0) + (preferred ? 2 : 0) + (followUp ? 1 : 0)
+                let related = MemoryReflection.related(topic, query)
+                let semantic = matches.scores[.init(id: summary.id, slot: slot)] ?? 0
+                let boost = semantic > 0.15 ? 10 + Int(semantic * 20) : 0
+                let score = (related ? 40 : 0) + (preferred ? 20 : 0) + (followUp ? 10 : 0) + boost
                 guard score > best else { continue }
                 best = score
                 let date = summary.updated.formatted(date: .numeric, time: .omitted)
@@ -260,7 +274,31 @@ public final class MemoryStore {
     }
 
     public func prompt(_ user: String) -> String {
-        let facts = context(user)
+        render(user, facts: context(user))
+    }
+
+    public func prepareRetrieval() async {
+        guard enabled, !unreadable, entries.contains(where: { SemanticMemory.language($0.text) == .simplifiedChinese }) else { return }
+        await semantic.prepareChinese()
+    }
+
+    public func releaseRetrieval() async { await semantic.release() }
+
+    public func personalizedPrompt(_ user: String) async -> String {
+        let result = await retrieve(user)
+        return render(user, facts: result.facts)
+    }
+
+    func retrieve(_ query: String, useBGE: Bool = true) async -> (facts: [String], encoder: String, indexed: Int) {
+        let empty = ([String](), "none", 0)
+        guard enabled, !unreadable, !query.isEmpty, !Task.isCancelled else { return empty }
+        let before = revision
+        guard let result = try? await semantic.search(query, book: book, database: database, useBGE: useBGE),
+              before == revision, enabled, !Task.isCancelled else { return empty }
+        return (context(query, matches: result), result.encoder, result.indexed)
+    }
+
+    private func render(_ user: String, facts: [String]) -> String {
         guard !facts.isEmpty, let data = try? JSONEncoder().encode(facts) else { return user }
         let json = String(decoding: data, as: UTF8.self)
         if user.allSatisfy(\.isASCII) {

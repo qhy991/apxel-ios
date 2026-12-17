@@ -51,7 +51,7 @@ struct MemorySettings: View {
                             }))
                         }
                     } footer: {
-                        Text("On this device only. Assistant chat and Omni calls can use up to three saved preferences per reply. Turning memory off pauses saving and recall.")
+                        Text("Chat and Omni calls match keywords and meaning on this device. Each reply can use up to three memories. Turning memory off pauses saving and recall.")
                     }
                     if store.enabled {
                         Section {

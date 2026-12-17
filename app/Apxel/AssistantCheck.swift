@@ -65,6 +65,11 @@ struct AssistantCheck: View {
         let installed = ModelManifest.all.filter(store.isPlaced)
         scheduler.configure(installed: installed, preferred: nil, store: store)
         log("installed " + installed.map(\.id).joined(separator: " "))
+        if name.hasPrefix("semantic-") {
+            for line in await MemoryStore.checkRetrieval() { log(line) }
+            log("done")
+            return
+        }
         if name.hasPrefix("reflect-") {
             guard installed.contains(ModelManifest.lfm3Omni) else { log("missing Omni"); return }
             let model = ApxelModel(engine: scheduler.engine, store: store, entry: ModelManifest.lfm3Omni)
