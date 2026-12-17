@@ -65,6 +65,34 @@ struct AssistantCheck: View {
         let installed = ModelManifest.all.filter(store.isPlaced)
         scheduler.configure(installed: installed, preferred: nil, store: store)
         log("installed " + installed.map(\.id).joined(separator: " "))
+        if name.hasPrefix("alerts-") {
+            let sample = """
+            {"timezone":"UTC","current":{"time":"2030-12-30T07:00","temperature_2m":2,"weather_code":0},
+            "daily":{"time":["2030-12-30","2030-12-31","2031-01-01","2031-01-02","2031-01-03","2031-01-04","2031-01-05"],
+            "temperature_2m_max":[20,10,11,10,9,14,15],"temperature_2m_min":[1,2,3,4,5,6,7],
+            "precipitation_probability_max":[null,90,60,10,50,0,30],"weather_code":[0,51,1,2,3,4,5]}}
+            """
+            do {
+                let data = try JSONDecoder().decode(WeatherForecast.self, from: Data(sample.utf8))
+                var items = Attention.cooling(data, now: .distantPast).map(Attention.Observation.forecast)
+                items += ["请今天下班前确认项目预算", "今日促销，限时五折！"].map(Attention.Observation.unread)
+                for (index, item) in items.enumerated() {
+                    guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+                    guard let output = try? await scheduler.generate(.attention(item), for: .attention) else {
+                        log("observation \(index) skipped")
+                        continue
+                    }
+                    log("observation \(index) \(output) \(Int((scheduler.lastSeconds ?? 0) * 1000))ms")
+                }
+                for input in ["导航到上海虹桥机场", "给小李打电话", "执行快捷指令回家模式"] {
+                    guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+                    let reply = try await scheduler.generate(.system(input), for: .planning)
+                    log("handoff \(reply)")
+                }
+                log("done")
+            } catch { log("unavailable") }
+            return
+        }
         if name.hasPrefix("botpsy-") {
             guard installed.contains(ModelManifest.botPsy) else { log("missing BotPsy"); return }
             for (expected, request) in [("agenda","明天有什么安排"), ("remind","明早八点提醒我带伞"),

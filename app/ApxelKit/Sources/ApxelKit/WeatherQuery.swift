@@ -71,6 +71,7 @@ public struct WeatherForecast: Decodable, Sendable {
         public let code: Int
     }
     public let current: Current
+    public let yesterday: Day?
     public let days: [Day]
     public let timezone: String
 
@@ -89,13 +90,13 @@ public struct WeatherForecast: Decodable, Sendable {
         timezone = try container.decode(String.self, forKey: .timezone)
         let d = try container.decode(Daily.self, forKey: .daily)
         let count = d.time.count
-        guard count == 7, Set(d.time).count == count, d.time == d.time.sorted(),
-              current.time.hasPrefix(d.time[0] + "T"),
+        guard (count == 7 || count == 8), Set(d.time).count == count, d.time == d.time.sorted(),
+              current.time.hasPrefix(d.time[count - 7] + "T"),
               d.temperature_2m_min.count == count, d.temperature_2m_max.count == count,
               d.precipitation_probability_max.count == count, d.weather_code.count == count else {
             throw URLError(.cannotParseResponse)
         }
-        days = try d.time.indices.map { i in
+        let all = try d.time.indices.map { i in
             guard d.time[i].wholeMatch(of: #/[0-9]{4}-[0-9]{2}-[0-9]{2}/#) != nil,
                   d.temperature_2m_min[i] <= d.temperature_2m_max[i],
                   (0...100).contains(d.precipitation_probability_max[i] ?? 0) else {
@@ -104,6 +105,8 @@ public struct WeatherForecast: Decodable, Sendable {
             return Day(date: d.time[i], low: d.temperature_2m_min[i], high: d.temperature_2m_max[i],
                        rain: d.precipitation_probability_max[i], code: d.weather_code[i])
         }
+        yesterday = count == 8 ? all.first : nil
+        days = Array(all.suffix(7))
     }
 }
 
@@ -138,8 +141,10 @@ public enum WeatherService {
         return place
     }
 
-    public static func forecast(_ place: WeatherPlace) async throws -> WeatherForecast {
-        try await fetch(forecastURL(place))
+    public static func forecast(_ place: WeatherPlace, includeYesterday: Bool = false) async throws -> WeatherForecast {
+        var url = try forecastURL(place)
+        if includeYesterday { url.append(queryItems: [.init(name: "past_days", value: "1")]) }
+        return try await fetch(url)
     }
 
     private static func fetch<T: Decodable & Sendable>(_ url: URL) async throws -> T {

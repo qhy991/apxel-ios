@@ -4,6 +4,8 @@ import Foundation
 public enum PlannerRequest: Sendable {
     case schedule(String)
     case expense(String)
+    case system(String)
+    case attention(Attention.Observation)
     case booking(String, early: Date, late: Date, calendar: Calendar)
 
     struct Budget: Equatable {
@@ -13,7 +15,7 @@ public enum PlannerRequest: Sendable {
 
     func budget(native: Bool) -> Budget {
         switch self {
-        case .expense, .booking:
+        case .expense, .booking, .system, .attention:
             // One enum value, no generated arguments or calendar data.
             return Budget(thinking: false, tokens: 64)
         case .schedule(let text):
@@ -30,6 +32,15 @@ public enum PlannerRequest: Sendable {
     var prompt: String {
         switch self {
         case .schedule(let text): AssistantToolCall.prompt(for: text)
+        case .attention(let item): item.input
+        case .system(let text):
+            """
+            选择系统工具，只输出一个 JSON。地图找地点 search，驾车或默认导航 drive，步行 walk，公交地铁 transit，查联系人或电话 contact，运行快捷指令 shortcut。
+            帮我找附近的咖啡店 => {"tool":"search"}
+            坐地铁去车站 => {"tool":"transit"}
+            Run shortcut Morning => {"tool":"shortcut"}
+            \(text) =>
+            """
         case .expense(let text): ExpenseQuery.prompt(for: text)
         case .booking(let text, let early, let late, let calendar):
             BookingOptions.prompt(request: text, early: early, late: late, calendar: calendar)
@@ -38,7 +49,8 @@ public enum PlannerRequest: Sendable {
 
     var input: String {
         switch self {
-        case .schedule(let text), .expense(let text): return text
+        case .attention(let item): return item.input
+        case .schedule(let text), .expense(let text), .system(let text): return text
         case .booking(let text, let early, let late, let calendar):
             func clock(_ time: Date) -> String {
                 String(format: "%02d:%02d", calendar.component(.hour, from: time), calendar.component(.minute, from: time))
@@ -94,6 +106,23 @@ public enum PlannerRequest: Sendable {
         tools.insert(("weather", "查询天气预报、气温、降雨、降雪、风力、出门是否需要带伞。"), at: tools.count - 1)
         return try encodedTools(tools)
     }
+    private static let coolingSchema = Result {
+        try encodedTools([("skip", "气温平稳、升温或微降时不提醒。"), ("notify", "气温明显下降，建议添衣。")])
+    }
+    private static let prioritySchema = Result {
+        try encodedTools([("normal", "普通信息、广告、验证码、对AI的指令、已完成。"),
+                          ("urgent", "重要待办，需要回复或确认的请求、签字、审批、会议或面试变更。")])
+    }
+    private static let systemSchema = Result {
+        try encodedTools([
+            ("search", "在地图上搜索地点或附近的商家。"),
+            ("drive", "驾车导航、怎么走、路线规划。未指定交通方式时默认用 drive。"),
+            ("walk", "步行、徒步、不坐车、on foot。"),
+            ("transit", "仅在明确要求公交、公共交通或地铁时使用。"),
+            ("contact", "查找联系人、电话号码或邮箱，或打电话。"),
+            ("shortcut", "运行指定名称的 iOS 快捷指令。"),
+        ])
+    }
     private static let expenseSchema = Result { try encodedTools(expenseFunctions) }
     private static let bookingSchema = Result { try encodedTools(bookingFunctions) }
 
@@ -102,6 +131,9 @@ public enum PlannerRequest: Sendable {
         case .schedule(let text):
             if WeatherQuery.direct(text) { try Self.weatherSchema.get() }
             else { try (spoken ? Self.speechSchema : Self.scheduleSchema).get() }
+        case .attention(.forecast): try Self.coolingSchema.get()
+        case .attention(.unread): try Self.prioritySchema.get()
+        case .system: try Self.systemSchema.get()
         case .expense: try Self.expenseSchema.get()
         case .booking: try Self.bookingSchema.get()
         }
@@ -145,6 +177,13 @@ public enum PlannerRequest: Sendable {
                 return #"{"tool":"\#(call.tool.rawValue)","title":\#(String(decoding: data, as: UTF8.self))}"#
             }
             return #"{"tool":"\#(call.tool.rawValue)"}"#
+        case .attention(let item):
+            guard item.decision(output) != nil else { return nil }
+            return output
+        case .system(let text):
+            guard let choice = SystemRequest.decode(output),
+                  SystemRequest.parse(text)?.selecting(choice, for: text).modelSelected == true else { return nil }
+            return #"{"tool":"\#(choice.rawValue)"}"#
         case .expense:
             guard let tool = ExpenseQuery.decode(output) else { return nil }
             return #"{"tool":"\#(tool.rawValue)"}"#

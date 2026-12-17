@@ -3,7 +3,7 @@ import Observation
 import os
 
 public enum AssistantWork: Sendable, Equatable {
-    case planning, conversation, mail, mailTasks, transcription
+    case attention, planning, conversation, mail, mailTasks, transcription
 }
 
 /// All selection is over already verified, locally installed entries. No task starts a download.
@@ -23,6 +23,9 @@ public enum AssistantRouting {
         func first(_ entries: [ModelEntry]) -> ModelEntry? {
             for candidate in entries where installed.contains(candidate) { return candidate }
             return nil
+        }
+        if work == .attention {
+            return constrained ? nil : first([ModelManifest.botPsy])
         }
         if work == .transcription {
             return first([ModelManifest.whisperLargeV3Turbo, ModelManifest.lfm3Omni])
@@ -114,12 +117,14 @@ public final class AssistantScheduler {
     }
 
     public func generate(_ request: PlannerRequest, for job: AssistantWork, spoken: Bool = false) async throws -> String {
-        guard job == .planning else { throw EngineError.unavailable }
+        if case .attention = request {
+            guard job == .attention else { throw EngineError.unavailable }
+        } else if job != .planning { throw EngineError.unavailable }
         return try await run(request.prompt, for: job, request: request, spoken: spoken)
     }
 
     public func generate(_ prompt: String, for job: AssistantWork) async throws -> String {
-        guard job != .mailTasks else { throw EngineError.unavailable }
+        guard job != .mailTasks, job != .attention else { throw EngineError.unavailable }
         return try await run(prompt, for: job, request: nil)
     }
 
@@ -179,14 +184,14 @@ public final class AssistantScheduler {
             lastSeconds = ProcessInfo.processInfo.systemUptime - started
             if discardAfterRun || constrained || job == .mail || Task.isCancelled || current.failure != nil {
                 release()
-            } else if job == .planning || job == .mailTasks {
+            } else if job == .planning || job == .mailTasks || job == .attention {
                 current.newConversation()
             }
         }
         let budget = request?.budget(native: native != nil)
         current.thinking = budget?.thinking ?? false
         current.maxTokens = switch job {
-        case .planning: budget?.tokens ?? 128
+        case .planning, .attention: budget?.tokens ?? 128
         case .mailTasks: [ModelManifest.lfm3, ModelManifest.lfm3Q4].contains(entry) ? 768 : 256
         case .mail: constrained ? 384 : 1024
         default: constrained ? 512 : 2048

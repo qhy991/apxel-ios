@@ -34,6 +34,9 @@ struct ApxelApp: App {
                 #endif
             }
         }
+        .backgroundTask(.appRefresh(AgentAlerts.refreshID)) {
+            await AgentAlerts.shared.background()
+        }
         .backgroundTask(.appRefresh(ExpenseTracker.refreshID)) {
             await ExpenseTracker.shared.refresh(background: true)
         }
@@ -177,6 +180,8 @@ struct RootView: View {
     @State private var screen: Screen = .assistant
     @Environment(\.scenePhase) private var appPhase
     @State private var reports = MonthlyReports.shared
+    @State private var alerts = AgentAlerts.shared
+    @State private var inbox = InboxStore()
     @State private var assistant = AssistantSession(store: AssistantCalendar())
     @State private var assistantScheduler = AssistantScheduler(engine: makeEngine())
     @State private var assistantWorking = false
@@ -288,7 +293,7 @@ struct RootView: View {
                 if !assistantWorking { screen = next }
             })) {
                 AssistantView(session: assistant, scheduler: assistantScheduler, models: models, preferred: chat?.entry.id,
-                              working: $assistantWorking) { id in
+                              working: $assistantWorking, inbox: inbox) { id in
                     if let id { deploying = id }
                     screen = .deploy
                 }
@@ -378,6 +383,9 @@ struct RootView: View {
                     ClassificationView(model: deployed)
                 }
             }
+            .sheet(isPresented: $alerts.presented) {
+                AgentAlertsView(alerts: alerts, inbox: inbox, scheduler: assistantScheduler)
+            }
             .sheet(isPresented: $reports.presented) {
                 ExpenseView(tracker: ExpenseTracker.shared, reports: reports, scheduler: assistantScheduler)
             }
@@ -439,6 +447,7 @@ struct RootView: View {
                     }
                 } else if phase == .background {
                     ExpenseTracker.shared.schedule()
+                    alerts.schedule()
                 }
             }
             .onChange(of: models.map(\.isPlaced)) {

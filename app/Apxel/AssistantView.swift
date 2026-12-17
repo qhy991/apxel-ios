@@ -10,13 +10,14 @@ struct AssistantView: View {
     let models: [ApxelModel]
     let preferred: String?
     @Binding var working: Bool
+    let inbox: InboxStore
     let deploy: (String?) -> Void
 
     @State private var input = ""
     @State private var request = ""
     @State private var requestID = UUID()
     @State private var history = false
-    @State private var inbox = InboxStore()
+    @State private var alerts = AgentAlerts.shared
     @State private var photo: PhotosPickerItem?
     @State private var choosingImage = false
     @State private var media = AssistantMedia()
@@ -42,6 +43,10 @@ struct AssistantView: View {
     @Environment(\.scenePhase) private var phase
 
     private var busy: Bool { session.running || working || scheduler.work != nil }
+    private var monitor: Bool {
+        alerts.enabled && phase == .active && home && !alerts.presented && !typing &&
+            input.isEmpty && voice.phase == .idle && !history && !working
+    }
     private var home: Bool { session.output == .home && session.problem == nil }
     private var installed: [ModelEntry] {
         models.filter { $0.isPlaced && $0.hasEngine }.map(\.entry)
@@ -94,6 +99,9 @@ struct AssistantView: View {
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { alerts.presented = true } label: {
+                        Label("Proactive alerts", systemImage: alerts.enabled ? "bell.badge.fill" : "bell")
+                    }.disabled(voice.phase != .idle)
                     Button { history = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
                         .disabled(voice.phase != .idle)
                     if !home || !input.isEmpty || !message.isEmpty {
@@ -122,6 +130,15 @@ struct AssistantView: View {
             }
         }
         .reuseWhileVisible(scheduler.engine)
+        .task(id: monitor) {
+            guard monitor else { return }
+            try? await Task.sleep(for: .seconds(6))
+            while !Task.isCancelled && monitor {
+                if !busy { await alerts.check(scheduler, inbox: inbox) }
+                try? await Task.sleep(for: .seconds(900))
+            }
+        }
+        .onChange(of: monitor) { if !monitor { alerts.interrupt(scheduler) } }
         .onChange(of: input) {
             if recoveredVoice?.text != input { recoveredVoice = nil }
         }
@@ -236,6 +253,9 @@ struct AssistantView: View {
                         suggestion(word("Weather forecast"), icon: "cloud.sun.fill") {
                             send(word("Weather forecast"))
                         }
+                        suggestion(word("Maps & directions"), icon: "map.fill") { send(word("Maps & directions")) }
+                        suggestion(word("Contacts"), icon: "person.crop.circle") { send(word("Contacts")) }
+                        suggestion(word("Shortcuts"), icon: "square.stack.3d.up") { send(word("Shortcuts")) }
                         if !inbox.address.isEmpty {
                             let followUp = word("Find tasks in today’s email and free time tomorrow afternoon")
                             suggestion(followUp, icon: "tray.full") { send(followUp) }
@@ -290,6 +310,10 @@ struct AssistantView: View {
 
     @ViewBuilder private var result: some View {
         switch session.output {
+        case .system(let request):
+            SystemActionCard(request: request) { address in
+                send("Email " + address)
+            }.id(requestID)
         case .weather(let query):
             WeatherCard(query: query).id(requestID)
         case .expenses(let query):
@@ -477,6 +501,14 @@ struct AssistantView: View {
             } else if !recorder.recording {
                 Button("Quick mode · Install an Agent model") { deploy(ModelManifest.botPsy.id) }
                     .font(.footnote)
+            }
+            if alerts.checking {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Checking on device…")
+                    Spacer()
+                    Button("Stop") { alerts.pause(scheduler) }
+                }.font(.footnote)
             }
             if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
             if let recoveredVoice, let original = recoveredVoice.original, input == recoveredVoice.text {
@@ -693,6 +725,12 @@ struct AssistantView: View {
     }
 
     private func updateRoute() {
+        if case .system(let request) = session.output {
+            if request.modelSelected, let model = scheduler.lastModel {
+                routeInfo = request.action.title + " · " + model + " · " + word("\(planningMillis) ms")
+            } else if planningTurns > 0 { routeInfo = word("Quick mode") }
+            return
+        }
         if case .expenses(let query) = session.output {
             if query.modelSelected, let model = scheduler.lastModel {
                 routeInfo = query.tool.label + " · " + model + " · " + word("\(planningMillis) ms")
@@ -742,6 +780,7 @@ struct AssistantView: View {
             if plan, session.tool == nil, session.output == .review {
                 routeInfo = word("Local draft review")
             }
+            if case .system = session.output { return }
             if case .expenses = session.output { return }
             guard case .conversation = session.output else {
                 if session.tool == nil { scheduler.release() }

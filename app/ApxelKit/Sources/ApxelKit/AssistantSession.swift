@@ -26,6 +26,7 @@ public final class AssistantSession {
     public enum Output: Equatable {
         case expenses(ExpenseQuery)
         case weather(WeatherQuery)
+        case system(SystemRequest)
         case proposed(AssistantAction)
         case preparations(DateInterval, Int, [MeetingPreparation])
         case home, agenda(DateInterval, [AgendaItem]), openings(DateInterval, [DateInterval], Int)
@@ -133,6 +134,15 @@ public final class AssistantSession {
             }
             guard !Task.isCancelled else { return }
             output = .expenses(ExpenseQuery(text, selected: selection, now: now, calendar: calendar))
+            return
+        }
+        if let request = SystemRequest.parse(text), MailDraft.addressed(text) == nil {
+            reset()
+            running = true
+            defer { running = false }
+            let reply = try? await resolve?(.system(text))
+            guard !Task.isCancelled else { return }
+            output = .system(request.selecting(reply.flatMap(SystemRequest.decode), for: text))
             return
         }
         let weather = WeatherQuery.direct(text) && MailDraft.addressed(text) == nil

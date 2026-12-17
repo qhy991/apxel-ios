@@ -481,3 +481,22 @@ extension AssistantTests {
         }
     }
 }
+
+extension AssistantTests {
+    @MainActor @Test func systemActionsOnlyPropose() async throws {
+        let store = CalendarStub()
+        let session = AssistantSession(store: store)
+        await session.submit("导航到机场，用公共交通", autoRead: true) { q in
+            let schema = try q.schema()
+            #expect(schema.contains("transit"))
+            return #"{"tool":"transit"}"#
+        }
+        guard case .system(let request) = session.output else { Issue.record("Missing handoff"); return }
+        #expect(request.modelSelected && request.action == .transit && request.target == "机场")
+        await session.submit("给小李打电话") { _ in #"{"tool":"shortcut"}"# }
+        guard case .system(let contact) = session.output else { Issue.record("Missing picker"); return }
+        #expect(!contact.modelSelected && contact.action == .contact)
+        #expect(await store.reads == 0)
+        #expect(await store.writes == 0)
+    }
+}

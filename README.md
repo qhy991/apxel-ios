@@ -27,6 +27,21 @@ The forecast uses [Open-Meteo](https://open-meteo.com/) and its [geocoding API](
 
 Dates use the forecast location's time zone. Peak precipitation chance is the maximum hourly probability for the day. Conditions may differ from Apple Weather. The free endpoint is for non-commercial use under the [provider terms](https://open-meteo.com/en/terms). Data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Apxel translates weather codes and rounds displayed values.
 
+## Proactive alerts
+
+Tap the bell in Assistant. Both options start off and require notification permission and a local BotPsy installation. Decisions pause in Low Power Mode, under thermal pressure or when the model is unavailable.
+
+- **Cooling alerts** use the city you enter and Open-Meteo. The service receives the city query and coarse city coordinates. No background location is needed. The Agent compares adjacent daily highs and chooses whether to suggest an extra layer. The app verifies an actual drop before scheduling. Alerts can be scheduled three days ahead for 8 AM on the phone, with a same-morning check before noon.
+- **Important unread mail** requires a connected 163 inbox. The Agent sees only unread subjects from the last 48 hours among the latest 20 messages. Its only choices are to flag for attention locally or stay quiet. Notifications show a count. Tap to review the selection. The app remembers message IDs and decisions, groups alerts at least four hours apart and defers overnight delivery from 9 PM to 8 AM.
+
+An idle Assistant home screen checks on entry and about every 15 minutes thereafter. Forecast checks normally run every four hours. Tap Check now to refresh. Model decisions may be wrong or incomplete. Check original forecasts and messages for anything critical.
+
+iOS delivers scheduled local notifications. Opportunistic background refresh can withdraw obsolete alerts. Metal inference runs in the foreground. Mail credentials remain unavailable while locked. Newly arrived messages wait for a foreground check.
+
+## Maps, contacts and shortcuts
+
+Try “Walk to Central Park”, “Find nearby coffee shops”, “Call Alex” or “Run shortcut Morning Briefing”. Review places and travel mode before opening Apple Maps. Search and select a contact in the system picker, then choose to call or draft an email. Verify the name of an existing shortcut before confirming. It may run immediately. Apxel attaches no clipboard or conversation input.
+
 ## Choose an assistant model
 
 Install [BotPsy-0.8B](https://huggingface.co/qvac/BotPsy-0.8B) under **Deploy → Chat**. Tap the model name above the Assistant input to choose a planner independently of Chat. Automatic mode prefers an installed BotPsy. Under low power or serious thermal pressure it uses an installed Qwen3 0.6B or falls back to Quick mode.

@@ -51,10 +51,12 @@ final class InboxStore {
                 try Task.checkCancellation()
                 if new != nil {
                     try account.remember()
+                    if account.address != address { AgentAlerts.shared.setMail(false) }
                     UserDefaults.standard.set(true, forKey: linked)
                 }
                 address = account.address
                 messages = items
+                if AgentAlerts.shared.mail { AgentAlerts.shared.withdrawRead(items) }
                 updated = Date()
             } catch {
                 if !Task.isCancelled { self.error = error as? InboxError ?? .connection }
@@ -62,12 +64,14 @@ final class InboxStore {
         }
     }
 
+    func waitForRefresh() async { await refreshTask?.value }
     func cancel() { refreshTask?.cancel() }
 
     func disconnect() {
         guard !busy else { return }
         do {
             try NetEaseAccount.forget()
+            AgentAlerts.shared.setMail(false)
             UserDefaults.standard.removeObject(forKey: linked)
             address = ""
             messages = []
@@ -288,7 +292,7 @@ struct InboxView: View {
 
 private var useChinese: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true }
 
-private struct InboxDetail: View {
+struct InboxDetail: View {
     let message: InboxMessage
     let scheduler: AssistantScheduler
     @State private var preview: MailPreview?

@@ -46,6 +46,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>org.example.apxel.expenses</string>
+		<string>org.example.apxel.attention</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

@@ -8349,6 +8349,446 @@
           }
         }
       }
+    },
+    "Contacts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通讯录"
+          }
+        }
+      }
+    },
+    "Shortcuts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷指令"
+          }
+        }
+      }
+    },
+    "Maps & directions": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地图导航"
+          }
+        }
+      }
+    },
+    "Exact shortcut name": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入已有快捷指令的完整名称"
+          }
+        }
+      }
+    },
+    "Check the name first. Shortcuts may perform actions as soon as they open. No input is attached.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请核对名称。打开后可能立即执行，Apxel 不会附带输入内容。"
+          }
+        }
+      }
+    },
+    "Review shortcut": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认快捷指令"
+          }
+        }
+      }
+    },
+    "Run “%@” in Shortcuts?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「快捷指令」中运行“%@”吗？"
+          }
+        }
+      }
+    },
+    "Run shortcut": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行快捷指令"
+          }
+        }
+      }
+    },
+    "Couldn’t open the app. Check that it’s installed and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开应用，请确认已安装后再试。"
+          }
+        }
+      }
+    },
+    "Travel mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出行方式"
+          }
+        }
+      }
+    },
+    "Search": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索"
+          }
+        }
+      }
+    },
+    "Drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "驾车"
+          }
+        }
+      }
+    },
+    "Walk": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "步行"
+          }
+        }
+      }
+    },
+    "Transit": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公交"
+          }
+        }
+      }
+    },
+    "Start · current location in Maps": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起点 · 留空由地图定位"
+          }
+        }
+      }
+    },
+    "Place or category": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索地点或类别"
+          }
+        }
+      }
+    },
+    "Destination": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目的地"
+          }
+        }
+      }
+    },
+    "Only the places and travel mode go to Apple Maps when you tap below. Maps handles location.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击后仅将地点和出行方式交给 Apple 地图，定位由地图处理。"
+          }
+        }
+      }
+    },
+    "Open in Apple Maps": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Apple 地图中打开"
+          }
+        }
+      }
+    },
+    "Search in the system picker. Only the contact you select is shared with Apxel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在系统通讯录中搜索。Apxel 只能获取你选中的联系人。"
+          }
+        }
+      }
+    },
+    "Choose a contact": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择联系人"
+          }
+        }
+      }
+    },
+    "No phone number or email address.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此联系人没有电话或邮箱。"
+          }
+        }
+      }
+    },
+    "Call": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拨打"
+          }
+        }
+      }
+    },
+    "Draft email": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起草邮件"
+          }
+        }
+      }
+    },
+    "Proactive alerts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主动提醒"
+          }
+        }
+      }
+    },
+    "Checked on device": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在设备上检查"
+          }
+        }
+      }
+    },
+    "Paused · Requires BotPsy, normal power and temperature.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停。请安装 BotPsy、关闭低电量模式，并等待设备恢复正常温度。"
+          }
+        }
+      }
+    },
+    "A cooler day in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 今天降温"
+          }
+        }
+      }
+    },
+    "High of %lld°C, down %lld°C. Take an extra layer. · Open-Meteo": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计最高温 %lld°C，比昨天低 %lld°C，出门记得添件衣服。· Open-Meteo"
+          }
+        }
+      }
+    },
+    "Important unread mail": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重要未读邮件"
+          }
+        }
+      }
+    },
+    "Your on-device Agent found %lld messages to review.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端侧助手发现 %lld 封可能需要你关注的未读邮件。"
+          }
+        }
+      }
+    },
+    "Some checks were unavailable. No guess was sent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分检查未完成，助手会稍后重试。"
+          }
+        }
+      }
+    },
+    "Forecast city": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入关注的城市"
+          }
+        }
+      }
+    },
+    "Remind me to layer up": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "降温时提醒添衣"
+          }
+        }
+      }
+    },
+    "The Agent checks the forecast for this city with Open-Meteo. Morning alerts use 8 AM on this phone. No background location.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手通过 Open-Meteo 查询这座城市的预报，按手机时间早上 8 点提醒。不会在后台定位。"
+          }
+        }
+      }
+    },
+    "Connect a 163 account first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先连接 163 邮箱。"
+          }
+        }
+      }
+    },
+    "BotPsy reviews unread subjects from the last 48 hours in the latest 20 messages. Notifications show a count only. Quiet hours are 9 PM to 8 AM.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BotPsy 仅分析最近 20 封邮件中 48 小时内的未读主题。通知只显示数量。晚上 9 点到早上 8 点免打扰。"
+          }
+        }
+      }
+    },
+    "Checking on device…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在设备上检查…"
+          }
+        }
+      }
+    },
+    "Check now": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即检查"
+          }
+        }
+      }
+    },
+    "Decisions run while the assistant is active and idle. Scheduled alerts can arrive later. Background refresh is best effort. The Agent may miss items.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手在首页空闲时主动判断。离开后仍可收到已安排的提醒。后台刷新由 iOS 调度，可能漏报或延迟。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

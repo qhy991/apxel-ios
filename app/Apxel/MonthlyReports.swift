@@ -78,8 +78,13 @@ final class MonthlyReports: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                              didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              response.notification.request.identifier == Self.identifier else { return }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let id = response.notification.request.identifier
+        if id.hasPrefix(AgentAlerts.prefix) {
+            await MainActor.run { AgentAlerts.shared.presented = true }
+            return
+        }
+        guard id == Self.identifier else { return }
         // A notification may be tapped weeks after delivery.
         let date = ExpenseReport.previousMonth(for: response.notification.date)
         await open(date)
