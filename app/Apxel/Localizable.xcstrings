@@ -9097,6 +9097,193 @@
           }
         }
       }
+    },
+    "Review conversations and tasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话与任务复盘"
+          }
+        }
+      }
+    },
+    "Omni can extract preferences and project notes from Assistant chat and summarize task outcomes on device. Call review also requires call learning. Mail reviews use status only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omni 会在本机从助手聊天中提取偏好和项目重点，整理任务结果。复盘通话还需开启通话学习。邮件只记录操作状态。"
+          }
+        }
+      }
+    },
+    "Recent reviews": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近复盘"
+          }
+        }
+      }
+    },
+    "Call summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通话摘要"
+          }
+        }
+      }
+    },
+    "Task outcome": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务结果"
+          }
+        }
+      }
+    },
+    "Chat summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话摘要"
+          }
+        }
+      }
+    },
+    "Possible change": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏好可能已变化"
+          }
+        }
+      }
+    },
+    "Replace previous memory": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用新说法替换"
+          }
+        }
+      }
+    },
+    "Install Omni for task reviews.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请安装 Omni 以启用复盘。"
+          }
+        }
+      }
+    },
+    "Reviews paused to save power.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复盘已暂停以节省电量。"
+          }
+        }
+      }
+    },
+    "Reviewed · Nothing new to save": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复盘，本次无需新增记忆"
+          }
+        }
+      }
+    },
+    "Reviewed on device": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在本机复盘"
+          }
+        }
+      }
+    },
+    "Review unavailable. Nothing was saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次复盘未完成，没有保存新内容。"
+          }
+        }
+      }
+    },
+    "Keep original": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留原记忆"
+          }
+        }
+      }
+    },
+    "Assistant chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手聊天"
+          }
+        }
+      }
+    },
+    "Omni call": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omni 通话"
+          }
+        }
+      }
+    },
+    "Saved by you": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动保存"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -29,7 +29,10 @@ struct MemorySettings: View {
     @FocusState private var focused: Bool
     @Environment(\.dismiss) private var dismiss
 
-    init(store: MemoryStore, initial: String) {
+    let status: String
+
+    init(store: MemoryStore, initial: String, status: String) {
+        self.status = status
         self.store = store
         _input = State(initialValue: initial)
     }
@@ -51,6 +54,16 @@ struct MemorySettings: View {
                         Text("On this device only. Assistant chat and Omni calls can use up to three saved preferences per reply. Turning memory off pauses saving and recall.")
                     }
                     if store.enabled {
+                        Section {
+                            Toggle("Review conversations and tasks", isOn: Binding(get: { store.reflecting }, set: {
+                                store.configure(enabled: true, automatic: store.automatic, reflection: $0)
+                            }))
+                            if store.reflecting && !status.isEmpty {
+                                Text(status).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        } footer: {
+                            Text("Omni can extract preferences and project notes from Assistant chat and summarize task outcomes on device. Call review also requires call learning. Mail reviews use status only.")
+                        }
                         Section {
                             TextField("I prefer short replies", text: $input, axis: .vertical)
                                 .lineLimit(1...4).focused($focused).id("edit")
@@ -83,7 +96,12 @@ struct MemorySettings: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(verbatim: entry.text).foregroundStyle(.primary)
-                                        Text(entry.updated, format: .dateTime.year().month().day()).font(.caption).foregroundStyle(.secondary)
+                                        HStack {
+                                            Text(entry.updated, format: .dateTime.year().month().day())
+                                            if entry.source == .chat { Text("Assistant chat") }
+                                            else if entry.source == .call { Text("Omni call") }
+                                            else if entry.source == .manual { Text("Saved by you") }
+                                        }.font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     if store.enabled { Image(systemName: "pencil") }
@@ -96,10 +114,22 @@ struct MemorySettings: View {
                                 }
                             }
                         }
-                        if !store.entries.isEmpty {
+                    } header: { Text("Saved memories") }
+                    if !store.summaries.isEmpty {
+                        Section("Recent reviews") {
+                            ForEach(store.summaries) { summary in
+                                ReviewRow(store: store, summary: summary)
+                                    .swipeActions {
+                                        Button("Delete", role: .destructive) { store.removeSummary(summary.id) }
+                                    }
+                            }
+                        }
+                    }
+                    Section {
+                        if !store.entries.isEmpty || !store.summaries.isEmpty {
                             Button("Clear all memories", role: .destructive) { confirm = true }
                         }
-                    } header: { Text("Saved memories") }
+                    }
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -114,4 +144,44 @@ struct MemorySettings: View {
     }
 
     private func reset() { rejected = false; editing = nil; input = ""; focused = false }
+}
+
+private struct ReviewRow: View {
+    let store: MemoryStore
+    let summary: MemorySummary
+    @Environment(\.locale) private var locale
+
+    private var title: String {
+        switch summary.source {
+        case .call: word("Call summary")
+        case .task: word("Task outcome")
+        default: word("Chat summary")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title).fontWeight(.semibold)
+                Spacer()
+                Text(summary.updated, format: .dateTime.month().day().hour().minute())
+            }.font(.caption).foregroundStyle(.secondary)
+            ForEach(summary.lines.indices, id: \.self) { i in
+                let line = summary.lines[i]
+                if case .correction(let id, let text) = line,
+                   let old = store.entries.first(where: { $0.id == id }) {
+                    Label("Possible change", systemImage: "arrow.triangle.2.circlepath")
+                        .foregroundStyle(.orange).font(.caption)
+                    Text(verbatim: old.text).foregroundStyle(.secondary)
+                    Text(verbatim: text)
+                    HStack {
+                        Button("Keep original") { store.keepOriginal(in: summary.id, line: line) }
+                        Button("Replace previous memory") { _ = store.save(text, replacing: id) }
+                    }.buttonStyle(.bordered).disabled(!store.enabled)
+                } else if let text = store.text(for: line, chinese: locale.language.languageCode?.identifier == "zh") {
+                    Text(verbatim: text)
+                }
+            }
+        }.padding(.vertical, 4)
+    }
 }

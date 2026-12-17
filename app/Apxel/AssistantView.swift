@@ -20,6 +20,8 @@ struct AssistantView: View {
     @State private var call: OmniCallMode?
     private static let memoryStore = MemoryStore()
     private var memory: MemoryStore { Self.memoryStore }
+    @State private var reviews = TaskReviews()
+    @State private var importedText = false
     @State private var suggestedFact = ""
     @State private var showMemory = false
     @State private var needsOmni = false
@@ -50,6 +52,12 @@ struct AssistantView: View {
     @Environment(\.scenePhase) private var phase
 
     private var busy: Bool { session.running || working || scheduler.work != nil }
+    private var reviewTicket: Int? {
+        guard memory.reflecting, phase == .active, !busy, !typing, !history, !showMemory, call == nil,
+              !needsOmni, voice.phase == .idle, !alerts.checking else { return nil }
+        return reviews.ticket
+    }
+
     private var monitor: Bool {
         alerts.enabled && call == nil && !showMemory && !needsOmni && phase == .active && home && !alerts.presented && !typing &&
             input.isEmpty && voice.phase == .idle && !history && !working
@@ -92,7 +100,10 @@ struct AssistantView: View {
                     }.padding(.horizontal, 18).padding(.bottom, 22)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: session.output) { proxy.scrollTo("top", anchor: .top) }
+                .onChange(of: session.output) {
+                    proxy.scrollTo("top", anchor: .top)
+                    reviewResult()
+                }
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .safeAreaInset(edge: .bottom) { composer }
@@ -140,8 +151,25 @@ struct AssistantView: View {
         .fullScreenCover(item: $call) { mode in
             if let omni { AssistantCall(model: omni, mode: mode, memory: memory) }
         }
-        .sheet(isPresented: $showMemory) { MemorySettings(store: memory, initial: suggestedFact) }
-        .onChange(of: memory.revision) { scheduler.release() }
+        .sheet(isPresented: $showMemory) {
+            MemorySettings(store: memory, initial: suggestedFact, status: reviews.status)
+        }
+        .task(id: reviewTicket) {
+            guard reviewTicket != nil else { return }
+            await reviews.process(memory, model: omni)
+        }
+        .onChange(of: memory.reflecting) { reviews.discard() }
+        .onChange(of: session.receipts.map(\.id)) { old, new in
+            if old.count < new.count {
+                for receipt in session.receipts.prefix(new.count - old.count) {
+                    reviews.append(.result(receipt.reminder ? .reminder : .event), to: memory, session: receipt.id)
+                }
+            }
+        }
+        .onChange(of: memory.revision) {
+            if showMemory { reviews.discard() }
+            if !busy { scheduler.release() }
+        }
         .alert("Omni is required for calls", isPresented: $needsOmni) {
             Button("Deploy") { deploy(ModelManifest.lfm3Omni.id) }
             Button("Cancel", role: .cancel) {}
@@ -164,9 +192,9 @@ struct AssistantView: View {
         .onChange(of: photo) { readPhoto() }
         .photosPicker(isPresented: $choosingImage, selection: $photo, matching: .images)
         .onChange(of: phase, initial: true) {
-            if phase == .active { inbox.activate() }
+            if phase == .active { if memory.failed { memory.reload() }; inbox.activate() }
             else { cancelVoice() }
-            if phase == .background { inbox.cancel(); cancel(); scheduler.release() }
+            if phase == .background { reviews.discard(); inbox.cancel(); cancel(); scheduler.release() }
         }
         .onDisappear { recoveredVoice = nil; cancel(); scheduler.release() }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
@@ -408,7 +436,12 @@ struct AssistantView: View {
                 Panel {
                     if case .alarm(let offset) = session.output {
                         ReceiptRow(receipt: receipt)
-                        Button("Add alert \(offset) min before") { Task { await session.confirmAlarm(offset) } }
+                        Button("Add alert \(offset) min before") { Task {
+                                await session.confirmAlarm(offset)
+                                if session.output == .saved, session.problem == nil {
+                                    reviews.append(.result(.alarm), to: memory, session: receipt.id)
+                                }
+                            } }
                             .buttonStyle(.borderedProminent).disabled(busy)
                     } else {
                         Label(receipt.reminder ? word("Reminder saved") : word("Added to Calendar"),
@@ -429,7 +462,8 @@ struct AssistantView: View {
             InboxView(store: inbox, scheduler: scheduler, session: session, request: InboxRequest(request))
                 .id(requestID)
         case .mail(let draft):
-            AssistantMail(draft: draft, scheduler: scheduler, meeting: meeting, inviting: inviting, writing: $working, job: $mailJob)
+            AssistantMail(draft: draft, scheduler: scheduler, meeting: meeting, inviting: inviting, writing: $working, job: $mailJob,
+                          completed: { reviews.append(.result($0), to: memory, session: requestID) })
                 .id(request)
         case .clarify:
             Panel("Please check the details") {
@@ -711,8 +745,25 @@ struct AssistantView: View {
     }
 
 
+    private func reviewResult() {
+        let outcome: MemoryOutcome
+        guard session.problem == nil else { return }
+        switch session.output {
+        case .agenda: outcome = .agenda
+        case .openings, .preparations: outcome = .openings
+        case .expenses: outcome = .expenses
+        case .weather: outcome = .weather
+        case .inbox: outcome = .inbox
+        case .system: outcome = .handoff
+        default: return
+        }
+        reviews.append(.result(outcome), to: memory, session: requestID)
+    }
+
     private func clear() {
         guard !busy else { return }
+        reviews.newSession()
+        importedText = false
         // The planner already cleared its history. Reuse its weights for the next task.
         if scheduler.current?.messages.isEmpty != true || !agentEnabled { scheduler.release() }
         session.reset()
@@ -798,7 +849,7 @@ struct AssistantView: View {
         planningMillis = 0
         planningTurns = 0
         routeInfo = ""
-        if let fact = PersonalMemory.requested(value) {
+        if !importedText, let fact = PersonalMemory.requested(value) {
             let saved = memory.save(fact)
             message = saved ? word("Saved in memory") : word("Check memory settings to save this preference.")
             if !saved { suggestedFact = fact; showMemory = true }
@@ -806,6 +857,8 @@ struct AssistantView: View {
             session.reset()
             return
         }
+        let eligible = !importedText
+        importedText = false
         let plan = useAgent && planner != nil
         working = true
         conversationJob = Task {
@@ -824,7 +877,8 @@ struct AssistantView: View {
             }
             guard scheduler.selected(for: .conversation) != nil else { return }
             do {
-                reply = try await scheduler.generate(memory.prompt(value), for: .conversation)
+                reply = try await scheduler.generate(eligible ? memory.prompt(value) : value, for: .conversation)
+                if eligible && !Task.isCancelled && !reply.isEmpty { reviews.append(.message(value), to: memory) }
             } catch is CancellationError {
                 return
             } catch {
@@ -847,7 +901,9 @@ struct AssistantView: View {
         self.photo = nil
         startMedia {
             guard let data = try await photo.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
-            return try await media.readImage(data)
+            let text = try await media.readImage(data)
+            importedText = true
+            return text
         }
     }
 

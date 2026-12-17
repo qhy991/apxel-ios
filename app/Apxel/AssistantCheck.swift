@@ -65,6 +65,31 @@ struct AssistantCheck: View {
         let installed = ModelManifest.all.filter(store.isPlaced)
         scheduler.configure(installed: installed, preferred: nil, store: store)
         log("installed " + installed.map(\.id).joined(separator: " "))
+        if name.hasPrefix("reflect-") {
+            guard installed.contains(ModelManifest.lfm3Omni) else { log("missing Omni"); return }
+            let model = ApxelModel(engine: scheduler.engine, store: store, entry: ModelManifest.lfm3Omni)
+            let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let memory = MemoryStore(directory: directory)
+            memory.configure(enabled: true, automatic: true, reflection: true)
+            let queue = TaskReviews()
+            for text in ["我喜欢喝咖啡", "我不喝咖啡了，以后更喜欢喝茶", "我想吃鱼了", "这个项目是做端侧推理的"] {
+                queue.append(.message(text), to: memory)
+            }
+            for outcome in [MemoryOutcome.event, .draft, .queued, .weather] {
+                queue.append(.result(outcome), to: memory, session: UUID())
+            }
+            await queue.process(memory, model: model)
+            let persisted = MemoryStore(directory: directory)
+            log("saved \(persisted.entries.map(\.text))")
+            for summary in persisted.summaries {
+                log("review \(summary.lines.compactMap { persisted.text(for: $0, chinese: true) })")
+            }
+            log("recall \(persisted.context("我喝什么？"))")
+            log("reviews \(persisted.summaries.count) \(queue.status)")
+            log("done")
+            return
+        }
         if name.hasPrefix("omnicall-") {
             guard installed.contains(ModelManifest.lfm3Omni) else { log("missing Omni"); return }
             let engine = scheduler.engine

@@ -38,6 +38,15 @@ Video starts with the front camera and follows the camera’s rotation coordinat
 3. Ask “What tea do I like?” in a new call. Assistant chat and calls launched from Assistant use up to three memories ranked by relevance, mentions and recency. Tool selection, email processing and proactive alerts receive no memories.
 4. Tap to edit, swipe to delete or clear the list. Turning memory off pauses saving and recall and leaves existing entries in place. Up to 100 entries are kept in a protected on-device app directory excluded from backups. The memory store keeps no call archive, audio or pictures. Model weights are unchanged.
 
+## Conversation and task reviews
+
+Install Omni, open Assistant → Long-term memory and turn on both memory and Review conversations and tasks. Calls additionally require Learn preferences during calls. Reviews start off. Existing JSON preferences and settings migrate into local SQLite on first use. The old file is removed only after the transaction commits.
+
+- When Assistant is idle after a chat reply, Omni checks the user's statement for durable preferences or project progress. Calls reuse Omni with a separate, empty inference context. The model can skip, add, reinforce, update or propose a correction. Stored quotes must come from the user. Classification can be wrong.
+- Recent reviews groups selected excerpts by conversation and records task results, up to six items per group and 60 groups. New task starts another chat group. Only outcome labels enter tool reviews. Calendar writes require receipts. Assistant's email draft card distinguishes a saved draft from mail queued by the system. Delivery is unknown.
+- For manual memories, choose whether to keep the original or accept a correction. Swipe to delete a review without removing independent preferences. Deleting a preference removes its references. Clearing all memories also removes reviews.
+- Assistant chat and calls retrieve up to three relevant preferences and excerpts. Calendar writes, mail delivery, shortcuts and weather requests receive no memory context. Heat, low power, leaving the app or an unavailable model can interrupt reviews. Unsaved task inputs are discarded on backgrounding.
+
 ## Proactive alerts
 
 Tap the bell in Assistant. Both options start off and require notification permission and a local BotPsy installation. Decisions pause in Low Power Mode, under thermal pressure or when the model is unavailable.

@@ -21,6 +21,7 @@ struct AssistantMail: View {
     @State private var originalBody = ""
     @Binding var writing: Bool
     @Binding var job: Task<Void, Never>?
+    var completed: ((MemoryOutcome) -> Void)? = nil
 
     var body: some View {
         Panel("Email draft") {
@@ -99,8 +100,8 @@ struct AssistantMail: View {
             SystemMail(recipient: recipient, subject: subject, text: bodyText) { result in
                 composing = false
                 switch result {
-                case .sent: status = word("Queued in Mail"); finished = true
-                case .saved: status = word("Draft saved in Mail"); finished = true
+                case .sent: status = word("Queued in Mail"); finished = true; completed?(.queued)
+                case .saved: status = word("Draft saved in Mail"); finished = true; completed?(.draft)
                 case .cancelled: status = word("Cancelled. Your original draft is still here.")
                 default: status = word("Mail could not queue the message.")
                 }

@@ -18,6 +18,7 @@ struct OmniTalk: View {
     @State private var connection: Task<Void, Never>?
     @State private var saved: UUID?
     @State private var learning: Task<Void, Never>?
+    @State private var reviewID = UUID()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var recorder = Recorder()
@@ -419,15 +420,25 @@ struct OmniTalk: View {
             }
             status = .speaking
         }
-        if explicit == nil, let memory, memory.automatic,
-           !system.isLowPowerModeEnabled, system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
-           let candidate = PersonalMemory.candidate(transcript) {
-            let version = memory.revision
-            learning?.cancel()
-            learning = Task {
+        guard explicit == nil, let memory, memory.automatic,
+              !system.isLowPowerModeEnabled, system.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return }
+        let version = memory.revision
+        learning?.cancel()
+        learning = Task {
+            guard !Task.isCancelled, phase == .active, memory.revision == version else { return }
+            if memory.reflecting {
+                let observation = MemoryReflection(session: reviewID, source: .call, observation: .message(transcript))
+                let result = try? await memory.reflect(observation) { prompt in
+                    try await session.review(prompt, model: model)
+                }
+                switch result {
+                case .create, .update, .reinforce: saved = memory.entries.first?.id
+                default: break
+                }
+            } else if let candidate = PersonalMemory.candidate(transcript) {
                 let accepted = try? await session.shouldRemember(candidate, on: model.engine, folder: folder)
                 guard accepted == true, !Task.isCancelled, phase == .active, memory.revision == version else { return }
-                if memory.save(candidate) { saved = memory.entries.first?.id }
+                if memory.save(candidate, source: .call) { saved = memory.entries.first?.id }
             }
         }
     }
