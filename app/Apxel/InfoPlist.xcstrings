@@ -119,6 +119,23 @@
           }
         }
       }
+    },
+    "NSLocationWhenInUseUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apxel uses your approximate location to request a forecast from Open-Meteo when you choose local weather."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当你选择查询本地天气时，Apxel 使用大致位置向 Open-Meteo 获取预报。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -19,6 +19,14 @@ Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once a
 
 [Model selection, streaming and inference measurements (Chinese)](docs/inference.zh-CN.md) · [Vision and Whisper ANE experiments and iPhone power profiling (Chinese)](docs/ane.zh-CN.md)
 
+## Weather
+
+Tap Weather forecast or ask “Will it rain in Shanghai tomorrow?” or “What’s the weather this week?”. “Open Weather” attempts to launch the system app using `weather://` with no query parameters. The in-app forecast works independently of that URL scheme.
+
+The forecast uses [Open-Meteo](https://open-meteo.com/) and its [geocoding API](https://open-meteo.com/en/docs/geocoding-api) with place names from [GeoNames](https://www.geonames.org/). Confirm a city or choose current location for the first query. City search sends the confirmed name and selects the first match. Check the region for ambiguous names. Location is optional and only requested during use. Forecast requests round coordinates to 0.1°. The provider sees the network address, while audio, conversation text and precise location stay on the device. Opting into automatic lookup stores the default city or location preference locally. Clear it on the weather card.
+
+Dates use the forecast location's time zone. Peak precipitation chance is the maximum hourly probability for the day. Conditions may differ from Apple Weather. The free endpoint is for non-commercial use under the [provider terms](https://open-meteo.com/en/terms). Data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Apxel translates weather codes and rounds displayed values.
+
 ## Choose an assistant model
 
 Install [BotPsy-0.8B](https://huggingface.co/qvac/BotPsy-0.8B) under **Deploy → Chat**. Tap the model name above the Assistant input to choose a planner independently of Chat. Automatic mode prefers an installed BotPsy. Under low power or serious thermal pressure it uses an installed Qwen3 0.6B or falls back to Quick mode.

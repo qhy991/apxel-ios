@@ -33,6 +33,10 @@
 	<!-- The English sentence is the value for every language the catalog does not
 	     translate; InfoPlist.xcstrings holds it again for English and the Chinese
 	     text for zh-Hans. check-app-product.py compares the three. -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Apxel uses your approximate location to request a forecast from Open-Meteo when you choose local weather.</string>
+	<key>NSLocationDefaultAccuracyReduced</key>
+	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Apxel downloads the model files from a folder on your local network when you paste that folder's address on the Deploy screen.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

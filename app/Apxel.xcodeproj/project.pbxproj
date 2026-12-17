@@ -44,6 +44,7 @@
 		71F0DC8E19FA55344B67B407 /* TranscriptionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDB71C3DB19398294A524F1F /* TranscriptionView.swift */; };
 		F20696E098E65D6C7E740D8A /* VoiceCommandButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = C69BCBD71EDFF994B6DBD7EC /* VoiceCommandButton.swift */; };
 		4B18D60A8F2C47968B87C1D9 /* MarkdownReply.swift in Sources */ = {isa = PBXBuildFile; fileRef = D37AF445000D4EBD806E7301 /* MarkdownReply.swift */; };
+		7FEE898C95AB4C98BE01C80F /* WeatherCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BC7A07197454C8DB1064D86 /* WeatherCard.swift */; };
 		A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A790BB479B2477E3A634A1EB /* Assets.xcassets */; };
 		3DD82A479AC80C0FC07DA853 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = EBD1C3F8C007E6195E02EFE7 /* AppShortcuts.xcstrings */; };
 		D505AE9A42C2A8EA4E648C44 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 89A3880C92081D20C00CE4D4 /* InfoPlist.xcstrings */; };
@@ -89,6 +90,7 @@
 		BDB71C3DB19398294A524F1F /* TranscriptionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionView.swift; sourceTree = "<group>"; };
 		C69BCBD71EDFF994B6DBD7EC /* VoiceCommandButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCommandButton.swift; sourceTree = "<group>"; };
 		D37AF445000D4EBD806E7301 /* MarkdownReply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownReply.swift; sourceTree = "<group>"; };
+		6BC7A07197454C8DB1064D86 /* WeatherCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherCard.swift; sourceTree = "<group>"; };
 		2D12C23497624EABD2599676 /* Apxel-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Apxel-Bridging-Header.h"; sourceTree = "<group>"; };
 		A790BB479B2477E3A634A1EB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		EBD1C3F8C007E6195E02EFE7 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
@@ -158,6 +160,7 @@
 				BDB71C3DB19398294A524F1F /* TranscriptionView.swift */,
 				C69BCBD71EDFF994B6DBD7EC /* VoiceCommandButton.swift */,
 				D37AF445000D4EBD806E7301 /* MarkdownReply.swift */,
+				6BC7A07197454C8DB1064D86 /* WeatherCard.swift */,
 				2D12C23497624EABD2599676 /* Apxel-Bridging-Header.h */,
 				EBD1C3F8C007E6195E02EFE7 /* AppShortcuts.xcstrings */,
 				89A3880C92081D20C00CE4D4 /* InfoPlist.xcstrings */,
@@ -289,6 +292,7 @@
 				71F0DC8E19FA55344B67B407 /* TranscriptionView.swift in Sources */,
 				F20696E098E65D6C7E740D8A /* VoiceCommandButton.swift in Sources */,
 				4B18D60A8F2C47968B87C1D9 /* MarkdownReply.swift in Sources */,
+				7FEE898C95AB4C98BE01C80F /* WeatherCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -25,6 +25,7 @@ public struct AssistantReceipt: Identifiable, Codable, Sendable {
 public final class AssistantSession {
     public enum Output: Equatable {
         case expenses(ExpenseQuery)
+        case weather(WeatherQuery)
         case proposed(AssistantAction)
         case preparations(DateInterval, Int, [MeetingPreparation])
         case home, agenda(DateInterval, [AgendaItem]), openings(DateInterval, [DateInterval], Int)
@@ -134,6 +135,12 @@ public final class AssistantSession {
             output = .expenses(ExpenseQuery(text, selected: selection, now: now, calendar: calendar))
             return
         }
+        let weather = WeatherQuery.direct(text) && MailDraft.addressed(text) == nil
+        if weather && resolve == nil {
+            reset()
+            output = .weather(WeatherQuery(text))
+            return
+        }
         var slot: DateInterval?
         var minutes = 60
         if case .openings(_, let choices, let length) = output {
@@ -162,6 +169,16 @@ public final class AssistantSession {
             if let addressed {
                 if proposal?.tool == .mail { tool = .mail }
                 output = .mail(addressed)
+                return
+            }
+            if proposal?.tool == .weather {
+                tool = .weather
+                output = .weather(WeatherQuery(text))
+                return
+            }
+            // When planning fails, offer the card instead of fabricating a live forecast.
+            if weather && (proposal == nil || proposal?.tool == .chat) {
+                output = .weather(WeatherQuery(text))
                 return
             }
             guard let call = proposal else {

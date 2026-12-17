@@ -66,6 +66,20 @@ struct AssistantTests {
         #expect(planner.plan("明早或后天八点提醒我带伞", now: now) == .clarify)
     }
 
+    @Test @MainActor func weatherUsesAgentOrQuickModeWithoutCalendarAccess() async {
+        let store = CalendarStub()
+        let session = AssistantSession(store: store)
+        let text = "北京明天会下雨吗？"
+        await session.submit(text, autoRead: true) { _ in #"{"tool":"weather"}"# }
+        #expect(session.tool == .weather && session.output == .weather(WeatherQuery(text)))
+        await session.submit("天气预报")
+        #expect(session.output == .weather(WeatherQuery("天气预报")) && session.tool == nil)
+        await session.submit(text) { _ in "invalid" }
+        #expect(session.output == .weather(WeatherQuery(text)) && session.tool == nil)
+        #expect(await store.reads == 0)
+        #expect(await store.writes == 0)
+    }
+
     @Test func agendaAndAvailability() {
         let today = DateInterval(start: date(16, 0), end: date(17, 0))
         for question in ["今天有什么会？", "我今天有哪些安排？", "Today's agenda"] {

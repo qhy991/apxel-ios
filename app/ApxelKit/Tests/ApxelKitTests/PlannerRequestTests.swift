@@ -14,7 +14,7 @@ struct PlannerRequestTests {
         let data = Data(try command.schema().utf8)
         let definitions = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
         let names = definitions.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
-        #expect(Set(names) == Set(AssistantToolCall.Tool.allCases.map(\.rawValue)))
+        #expect(Set(names) == Set(AssistantToolCall.Tool.allCases.filter { $0 != .weather }.map(\.rawValue)))
         #expect(!names.contains("send") && !names.contains("save"))
         let answer = try #require(command.decode(call("remind", title: "带伞")))
         let proposal = try #require(AssistantToolCall.decode(answer, request: command.input))

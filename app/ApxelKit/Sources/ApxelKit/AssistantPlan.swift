@@ -174,7 +174,7 @@ public struct AssistantPlanner: Sendable {
         let text = original.lowercased().replacingOccurrences(of: "半个钟头", with: "半小时")
             .replacingOccurrences(of: "半钟头", with: "半小时")
         let tool = toolCall?.tool
-        guard !text.isEmpty else { return .clarify }
+        guard !text.isEmpty, tool != .weather else { return .clarify }
         if InboxRequest.recognizes(original), MailDraft.addressed(original) == nil { return .inbox }
         if text.has(#"邮件|回信|\b(e?mails?|reply)\b"#) {
             if text.has(#"查看|读取|搜索|总结|找出|查收|查一下|最近|read |summari[sz]e|search |list "#) || (text.has("find ") && !text.has(Self.invitation)) {

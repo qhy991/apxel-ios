@@ -88,12 +88,20 @@ public enum PlannerRequest: Sendable {
     private static let speechSchema = Result {
         try encodedTools(reminders + calendarDrafts + calendarQueries + otherFunctions)
     }
+    // Keep the original prompt and prefix cache for unrelated commands.
+    private static let weatherSchema = Result {
+        var tools = calendarQueries + calendarDrafts + reminders + otherFunctions
+        tools.insert(("weather", "查询天气预报、气温、降雨、降雪、风力、出门是否需要带伞。"), at: tools.count - 1)
+        return try encodedTools(tools)
+    }
     private static let expenseSchema = Result { try encodedTools(expenseFunctions) }
     private static let bookingSchema = Result { try encodedTools(bookingFunctions) }
 
     func schema(spoken: Bool = false) throws -> String {
         switch self {
-        case .schedule: try (spoken ? Self.speechSchema : Self.scheduleSchema).get()
+        case .schedule(let text):
+            if WeatherQuery.direct(text) { try Self.weatherSchema.get() }
+            else { try (spoken ? Self.speechSchema : Self.scheduleSchema).get() }
         case .expense: try Self.expenseSchema.get()
         case .booking: try Self.bookingSchema.get()
         }

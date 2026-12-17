@@ -233,6 +233,9 @@ struct AssistantView: View {
                 Text("Try asking").foregroundStyle(.secondary).font(.subheadline.weight(.semibold))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
+                        suggestion(word("Weather forecast"), icon: "cloud.sun.fill") {
+                            send(word("Weather forecast"))
+                        }
                         if !inbox.address.isEmpty {
                             let followUp = word("Find tasks in today’s email and free time tomorrow afternoon")
                             suggestion(followUp, icon: "tray.full") { send(followUp) }
@@ -287,6 +290,8 @@ struct AssistantView: View {
 
     @ViewBuilder private var result: some View {
         switch session.output {
+        case .weather(let query):
+            WeatherCard(query: query).id(requestID)
         case .expenses(let query):
             ExpenseAnswer(query: query, scheduler: scheduler)
         case .home: EmptyView()
@@ -705,6 +710,7 @@ struct AssistantView: View {
             case .reminder: word("New reminder")
             case .mail: word("Email draft")
             case .chat: word("On-device chat")
+            case .weather: word("Weather forecast")
             case nil: word("Please check the details")
             }
             let steps = planningTurns > 1 ? word("\(planningTurns) model calls") + " · " : ""
