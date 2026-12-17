@@ -1,0 +1,23 @@
+--- encoder.rs
++++ encoder.rs
+@@ -85,5 +85,5 @@
+         .apply(&normed)?
+         .reshape(&[n_batch, n_ctx, head, dim])?
+-        .transpose(&[0, 2, 3, 1])?
++        .transpose(&[0, 2, 1, 3])?
+         .mul(&scale)?;
+     let v = attn
+@@ -93,9 +93,8 @@
+         .transpose(&[0, 2, 1, 3])?;
+
+-    // `mx.softmax(qk, axis=-1, precise=True)`: the bridge's softmax accumulates
+-    // in F32 for low-precision input.
+-    let weights = q.matmul(&k)?.softmax(-1)?;
+-    let attended = weights
+-        .matmul(&v)?
++    // Apxel uses MLX fused attention over the full audio window. Both
++    // projections already carry the original F16 scale. Do not scale twice.
++    let attended = q
++        .sdpa(&k, &v, 1.0, false, None)?
+         .transpose(&[0, 2, 1, 3])?
+         .reshape(&[n_batch, n_ctx, head * dim])?;

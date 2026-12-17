@@ -42,4 +42,5 @@ fi
     exit 1
 }
 export CARGO_TARGET_DIR="$root/.build/cargo"
-cargo build --manifest-path engine/apxrun/Cargo.toml --locked --release --target aarch64-apple-ios
+bridge=$(bash engine/whisper/prepare.sh)
+cargo build --manifest-path "$bridge/Cargo.toml" --locked --release --target aarch64-apple-ios

@@ -102,6 +102,8 @@ xcrun devicectl device install app --device "$DEVICE" .build/DerivedData/Build/P
 xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID"
 ~~~
 
+iOS 构建会将 Rust 依赖复制到 .build/cargo/apxel-source，只在副本上应用 engine/whisper/attention.patch。ApxInf 源码保持原样。直接编译原始 engine/apxrun 清单可使用原版注意力进行对照。
+
 首次构建需要联网。bootstrap.sh 会拉取固定版本的引擎和 MLX，调整 Metal 编译目标，构建 iOS 静态库和着色器。之后用 scripts/build.sh ios 重新构建。脚本会复制 mlx.metallib 并重新签名和验证。已有适配 iOS 的 MLX 时，可在执行两个脚本前将 MLX_ROOT 设置为同时包含 include、lib/libmlx.a 和 lib/mlx.metallib 的绝对路径。
 
 ## 下载和使用模型

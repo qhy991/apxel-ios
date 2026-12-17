@@ -467,6 +467,11 @@ struct RootView: View {
 
 func makeEngine() -> ApxEngine {
     #if APXEL_ENGINE
+    // MLX traps during Metal device creation if a direct Xcode installation
+    // omitted the shader library. Keep the rest of the app usable.
+    guard Bundle.main.url(forResource: "mlx", withExtension: "metallib") != nil else {
+        return UnavailableEngine()
+    }
     return ApxEngineThread()
     #else
     return UnavailableEngine()

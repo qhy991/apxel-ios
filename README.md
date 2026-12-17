@@ -104,6 +104,8 @@ xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID"
 
 The bootstrap script fetches pinned Git revisions into engine/apxinf and .build/mlx, targets the iOS Metal compiler, builds MLX and builds the locked Rust static library. The first run requires network access and can take several minutes. Set JOBS=4 to reduce concurrent MLX compilation. For an existing compatible iOS build, export MLX_ROOT as the absolute directory containing include, lib/libmlx.a and lib/mlx.metallib before running both scripts.
 
+The iOS build stages a copy of the Rust crates under .build/cargo/apxel-source and applies engine/whisper/attention.patch there. The ApxInf checkout stays intact. Building the original engine/apxrun manifest directly uses reference attention.
+
 Use scripts/build.sh ios after edits. It rebuilds the bridge, links the app, copies mlx.metallib beside the executable, signs with the app’s own entitlements and verifies the signature. Opening the Xcode project alone skips these steps. If signing fails, check the team, bundle ID and profile in Xcode. No provisioning profile, distribution certificate or prebuilt app is included.
 
 ## Pick a model
