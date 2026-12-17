@@ -157,9 +157,10 @@ public final class AssistantScheduler {
                 current.newConversation()
             }
         }
-        current.thinking = tools != nil
+        let budget = request?.budget(native: native != nil)
+        current.thinking = budget?.thinking ?? false
         current.maxTokens = switch job {
-        case .planning: tools == nil ? 128 : 512
+        case .planning: budget?.tokens ?? 128
         case .mailTasks: [ModelManifest.lfm3, ModelManifest.lfm3Q4].contains(entry) ? 768 : 256
         case .mail: constrained ? 384 : 1024
         default: constrained ? 512 : 2048
@@ -174,8 +175,9 @@ public final class AssistantScheduler {
         guard let last = current.messages.last, last.role == .assistant, !last.text.isEmpty else {
             throw EngineError.unavailable
         }
-        if let native {
-            guard let call = native.decode(last.text) else { throw EngineError.unavailable }
+        if let request {
+            let proposal = native != nil ? request.decode(last.text) : request.validatedJSON(last.text)
+            guard let call = proposal else { throw EngineError.unavailable }
             return call
         }
         return last.text

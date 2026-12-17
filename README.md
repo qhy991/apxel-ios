@@ -23,7 +23,7 @@ Apxel is a SwiftUI app for local inference on iOS 17.4+. Download a model once a
 
 Install [BotPsy-0.8B](https://huggingface.co/qvac/BotPsy-0.8B) under **Deploy → Chat**. Tap the model name above the Assistant input to choose a planner independently of Chat. Automatic mode prefers an installed BotPsy. Under low power or serious thermal pressure it uses an installed Qwen3 0.6B or falls back to Quick mode.
 
-The local ApxInf extension loads the text network from the original Qwen3.5 checkpoint and quantizes linear weights to four bits at load time. The combined text limit is 8,192 tokens. The assistant uses the native tool template with a 512-token planning limit and validates one proposed call. Review events, reminders and outgoing mail before confirming.
+The local ApxInf extension loads the text network from the original Qwen3.5 checkpoint and quantizes linear weights to four bits at load time. The combined text limit is 8,192 tokens. The assistant reuses one system and tool prefix in memory. BotPsy selects ledger queries and time slots directly with a 64-token limit. General planning allows 384 to 768 tokens for reasoning and arguments. The app validates a single proposed call. Review events, reminders and outgoing mail before confirming.
 
 In **Auto expenses · Reports**, tap **Enable screenshot tracking** once and grant Photos access. Vision reads payment screenshots first. When Omni is installed and power and temperature allow, the foreground app can check an uncertain amount using a crop of the payment area. An Omni answer alone cannot add an expense. Refunds, failed payments and ambiguous amounts stay out of automatic totals.
 

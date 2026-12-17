@@ -32,6 +32,46 @@ struct PlannerRequestTests {
         #expect(!schema.contains("private"))
         #expect(try PlannerRequest.expense("private purchase").schema() != schema)
         #expect(try !PlannerRequest.expense("private purchase").schema().contains("private"))
+        let booking = PlannerRequest.booking("private slot", early: .distantPast, late: .distantFuture, calendar: .current)
+        #expect(try !booking.schema().contains("private"))
+        #expect(try booking.schema() != schema)
+    }
+
+    @Test func directSelectionHasNoReasoningAndTitlesGetRoom() {
+        let booking = PlannerRequest.booking("晚一点", early: .distantPast, late: .distantFuture, calendar: .current)
+        for request in [booking, .expense("本月花了多少")] {
+            for native in [true, false] {
+                #expect(request.budget(native: native) == .init(thinking: false, tokens: 64))
+            }
+        }
+        for (bytes, native, json) in [(64, 384, 128), (65, 512, 256), (192, 512, 256), (193, 768, 512)] {
+            let request = PlannerRequest.schedule(String(repeating: "a", count: bytes))
+            #expect(request.budget(native: true) == .init(thinking: true, tokens: native))
+            #expect(request.budget(native: false) == .init(thinking: false, tokens: json))
+        }
+        #expect(PlannerRequest.schedule(String(repeating: "会", count: 22)).budget(native: true).tokens == 512)
+    }
+
+    @Test func nativeAndJSONProposalsShareArgumentValidation() throws {
+        let schedule = PlannerRequest.schedule("提醒我读\"新书\"")
+        let reordered = #"{"title":"读\"新书\"","tool":"remind"}"#
+        let validated = try #require(schedule.validatedJSON(reordered))
+        #expect(schedule.decode(call("remind", title: "读\"新书\"")) == validated)
+        for output in [#"{"tool":"agenda","title":"读"}"#, #"{"tool":"event","title":"明天"}"#,
+                       #"{"title":"读","title":"读","tool":"event"}"#, #"{"tool":"total"}"#,
+                       #"{"tool":"mail","send":true}"#, #"{"tool":"agenda"}{"tool":"chat"}"#,
+                       #"{"tool":"remind","title":"读""#] {
+            #expect(schedule.validatedJSON(output) == nil)
+        }
+        #expect(PlannerRequest.expense("消费").validatedJSON(#"{"tool":"agenda"}"#) == nil)
+        #expect(PlannerRequest.expense("消费").decode(call("total", title: "消费")) == nil)
+    }
+
+    @Test func JSONMailEchoIsRemovedAndCannotBecomeADraftArgument() {
+        let mail = PlannerRequest.schedule("写封邮件说明明天请假")
+        #expect(mail.validatedJSON(#"{"tool":"mail","title":"写封邮件说明明天请假"}"#) == #"{"tool":"mail"}"#)
+        #expect(mail.validatedJSON(#"{"tool":"mail","title":"明天请假"}"#) == nil)
+        #expect(mail.decode(call("mail", title: mail.input)) == nil)
     }
 
     @Test func incompleteOrAmbiguousCallsFailClosed() {

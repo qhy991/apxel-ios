@@ -7,7 +7,7 @@ use apxinf_model::{
     llm_trait::{LlmInput, LlmTrait},
     LoadOptions, LoadedModel,
 };
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{cell::Cell, collections::HashMap, path::Path, sync::Arc};
 use weights::*;
 
 pub fn register() {
@@ -33,17 +33,42 @@ fn load(
         weights,
         recurrence,
         state: Vec::new(),
+        prefix: None,
         position: 0,
     })))
 }
 
 // Each layer retains either (convolution history, FP32 delta state) or (K,V).
 type State = [Array; 2];
+
+// ApxInf resets the sequence before calling prefill. Pass only a one-shot
+// boundary through that synchronous call, never tokens or device buffers.
+thread_local! {
+    static PLAN_END: Cell<usize> = const { Cell::new(0) };
+}
+
+pub fn with_plan_prefix<T>(end: usize, run: impl FnOnce() -> T) -> T {
+    struct Restore(usize);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            PLAN_END.set(self.0);
+        }
+    }
+    let _restore = Restore(PLAN_END.replace(end));
+    run()
+}
+
+struct Prefix {
+    ids: Vec<u32>,
+    state: Vec<State>,
+}
+
 struct Model {
     backend: MlxBackend,
     weights: Weights,
     recurrence: GatedDeltaRecurrence,
     state: Vec<State>,
+    prefix: Option<Prefix>,
     position: usize,
 }
 fn silu(x: &Array) -> Result<Array> {
@@ -188,7 +213,30 @@ impl LlmTrait for Model {
         if input.image.is_some() {
             return Err(Error::Contract("Qwen3.5 text only"));
         }
-        self.step(input.token_ids, 0, true)
+        let ids = input.token_ids;
+        let end = PLAN_END.take();
+        if !(64..=1024).contains(&end) || end >= ids.len() || ids.len() > 8192 {
+            self.prefix = None;
+            return self.step(ids, 0, true);
+        }
+        let (fixed, request) = ids.split_at(end);
+        // Both attention KV and delta/convolution history are immutable MLX
+        // arrays. Each step builds new arrays rather than mutating the snapshot.
+        match &self.prefix {
+            Some(saved) if saved.ids == fixed => {
+                self.state.clone_from(&saved.state);
+                self.position = end;
+            }
+            _ => {
+                self.prefix = None;
+                self.step(fixed, 0, true)?;
+                self.prefix = Some(Prefix {
+                    ids: fixed.to_vec(),
+                    state: self.state.clone(),
+                });
+            }
+        }
+        self.step(request, end, true)
     }
     fn backend(&self) -> &dyn Backend {
         &self.backend
@@ -202,5 +250,60 @@ impl LlmTrait for Model {
     fn reset(&mut self) {
         self.state.clear();
         self.position = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unused_or_consumed_boundaries_do_not_leak() {
+        with_plan_prefix(256, || {
+            with_plan_prefix(128, || assert_eq!(PLAN_END.take(), 128));
+            assert_eq!(PLAN_END.take(), 256);
+            assert_eq!(PLAN_END.take(), 0);
+        });
+        with_plan_prefix(512, || {});
+        assert_eq!(PLAN_END.take(), 0);
+    }
+
+    #[test]
+    #[ignore = "requires Apple GPU and BotPsy weights in APX_BOTPSY_DIR"]
+    fn planner_snapshot_is_independent_of_user_and_decode() -> Result<()> {
+        let path = std::env::var("APX_BOTPSY_DIR").unwrap();
+        let backend = MlxBackend::new(0)?;
+        let mut model = Model {
+            weights: Weights::load(Path::new(&path), backend.stream())?,
+            recurrence: GatedDeltaRecurrence::new(backend.stream())?,
+            backend,
+            position: 0,
+            state: vec![],
+            prefix: None,
+        };
+        let mut ids: Vec<u32> = (1..=87).collect();
+        let run = |model: &mut Model, tokens: &[u32]| -> Result<Vec<u8>> {
+            model.reset();
+            let logits = with_plan_prefix(64, || model.prefill(LlmInput::text(tokens)))?;
+            model.backend.array(&logits)?.to_bytes()
+        };
+        let a = run(&mut model, &ids)?;
+        assert_eq!(model.prefix.as_ref().unwrap().ids, &ids[..64]);
+        model.forward(&[99], ids.len() as u32)?;
+        ids[80] += 1;
+        let b = run(&mut model, &ids)?;
+        assert_ne!(a, b);
+        model.prefix = None;
+        assert_eq!(b, run(&mut model, &ids)?);
+        ids[80] -= 1;
+        assert_eq!(a, run(&mut model, &ids)?);
+        ids[25] += 1;
+        let c = run(&mut model, &ids)?;
+        assert_ne!(a, c);
+        assert_eq!(model.prefix.as_ref().unwrap().ids, &ids[..64]);
+        model.reset();
+        model.prefill(LlmInput::text(&ids))?;
+        assert!(model.prefix.is_none());
+        Ok(())
     }
 }

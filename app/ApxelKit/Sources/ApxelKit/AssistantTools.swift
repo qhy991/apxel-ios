@@ -4,6 +4,8 @@ import Foundation
 public struct AssistantToolCall: Sendable, Equatable {
     public enum Tool: String, Sendable, Decodable, CaseIterable {
         case agenda, free, prep, block, event, reminder = "remind", mail, chat
+
+        var requiresTitle: Bool { self == .block || self == .event || self == .reminder }
     }
 
     public let tool: Tool
@@ -38,20 +40,22 @@ public struct AssistantToolCall: Sendable, Equatable {
         if body.hasPrefix("```json\n"), body.hasSuffix("\n```") {
             body = String(body.dropFirst(8).dropLast(4))
         }
-        let shape = #"^\s*\{\s*"tool"\s*:\s*"[a-z]+"(?:\s*,\s*"title"\s*:\s*"(?:[^"\\]|\\.)*")?\s*\}\s*$"#
+        let toolField = #""tool"\s*:\s*"[a-z]+""#
+        let titleField = #""title"\s*:\s*"(?:[^"\\]|\\.)*""#
+        let shape = #"^\s*\{\s*(?:\#(toolField)(?:\s*,\s*\#(titleField))?|\#(titleField)\s*,\s*\#(toolField))\s*\}\s*$"#
         struct Proposal: Decodable { let tool: Tool; let title: String? }
         guard body.range(of: shape, options: .regularExpression) != nil,
               let result = try? JSONDecoder().decode(Proposal.self, from: Data(body.utf8)) else { return nil }
-        switch result.tool {
-        case .block, .event, .reminder:
+        if result.tool.requiresTitle {
             guard let title = result.title?.trimmingCharacters(in: .whitespacesAndNewlines),
                   (1...120).contains(title.count), title.rangeOfCharacter(from: .controlCharacters) == nil,
                   request.contains(title) else { return nil }
             return AssistantToolCall(tool: result.tool, title: title)
-        default:
-            // Some small models echo the input as title even for reads. Discard it.
-            return AssistantToolCall(tool: result.tool, title: nil)
         }
+        // Qwen3 sometimes echoes the entire mail request as a title.
+        // Discard only that exact echo. Draft details still come from the user.
+        guard result.title == nil || (result.tool == .mail && result.title == request) else { return nil }
+        return AssistantToolCall(tool: result.tool, title: nil)
     }
 
     public static func eligible(_ text: String) -> Bool {
